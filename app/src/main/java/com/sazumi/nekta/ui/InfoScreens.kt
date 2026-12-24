@@ -22,18 +22,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.sazumi.nekta.BuildConfig
 import com.sazumi.nekta.data.NektaSettings
 import com.sazumi.nekta.data.NektaStore
@@ -218,17 +222,57 @@ fun SettingsScreen(sazumi_settings: NektaSettings, sazumi_on_back: () -> Unit) {
     }
 }
 
+private enum class GuideStep { Agree, Blocked, Retry }
+
+@Composable
+private fun RestrictedCard() {
+    Card(8.dp) {
+        Step(1, "Try to turn on Nekta once. Close the message \"App was denied access\" (Aplikasi tidak diberi akses).")
+        Step(2, "Open App info (Info aplikasi) for Nekta.")
+        Step(3, "Press the three dots in the top corner. Choose \"Allow restricted settings\" (Izinkan setelan terbatas) and confirm with your PIN.")
+        Step(4, "Come back here and turn on Nekta again.")
+        Step(5, "No three dots? Repeat step 1 first. They appear only after Android denies access.")
+    }
+}
+
 @Composable
 fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
     val sazumi_context = LocalContext.current
+    val sazumi_restricted = Build.VERSION.SDK_INT >= 33
     var sazumi_failed by remember { mutableStateOf(false) }
+    var sazumi_step by rememberSaveable { mutableStateOf(GuideStep.Agree) }
+    var sazumi_next by rememberSaveable { mutableStateOf(GuideStep.Agree) }
+
+    fun openSettings() {
+        sazumi_failed = !sazumi_context.open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        if (sazumi_restricted && !sazumi_failed) sazumi_next = GuideStep.Blocked
+    }
+
+    fun openInfo() {
+        sazumi_failed = !sazumi_context.open(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${sazumi_context.packageName}".toUri())
+        )
+        if (!sazumi_failed) sazumi_next = GuideStep.Retry
+    }
+
+    LifecycleResumeEffect(Unit) {
+        sazumi_step = sazumi_next
+        onPauseOrDispose { }
+    }
     ScreenFrame(
         sazumi_button_on_top = sazumi_button_on_top,
         sazumi_top_space = 28.dp,
         sazumi_gap = 16.dp,
         sazumi_button = {
-            FilledButton("I agree, open settings", Modifier.fillMaxWidth()) {
-                sazumi_failed = !sazumi_context.open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            FilledButton(
+                when (sazumi_step) {
+                    GuideStep.Agree -> "I agree, open settings"
+                    GuideStep.Blocked -> "Open App info"
+                    GuideStep.Retry -> "Open settings again"
+                },
+                Modifier.fillMaxWidth()
+            ) {
+                if (sazumi_step == GuideStep.Blocked) openInfo() else openSettings()
             }
         }
     ) {
@@ -239,6 +283,26 @@ fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
                 style = bodyStyle(15, FontWeight.Medium),
                 color = sazumi_coral
             )
+        }
+        if (sazumi_step != GuideStep.Agree) {
+            Text(
+                if (sazumi_step == GuideStep.Blocked) "Nekta is still off. Did Android deny access?"
+                else "Now turn on Nekta in Accessibility again.",
+                style = bodyStyle(16, FontWeight.SemiBold),
+                color = sazumi_coral,
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+            )
+            RestrictedCard()
+            FilledButton(
+                if (sazumi_step == GuideStep.Blocked) "Open settings again" else "Open App info",
+                Modifier.fillMaxWidth(),
+                sazumi_fill = sazumi_panel,
+                sazumi_color = sazumi_cream
+            ) {
+                if (sazumi_step == GuideStep.Blocked) openSettings() else openInfo()
+            }
         }
         Card(8.dp) {
             InfoRow(
@@ -253,27 +317,9 @@ fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
             Step(1, "Open Installed apps or Downloaded apps, then choose Nekta.")
             Step(2, "Turn it on and allow it. Come back here and Nekta starts by itself.")
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            SectionTitle("If Android says \"Restricted setting\"")
-            Card(8.dp) {
-                Step(1, "Try to turn on Nekta once, then close the message.")
-                Step(2, "Open App info with the button below.")
-                Step(3, "Press the three dots in the corner and choose \"Allow restricted settings\".")
-                Step(4, "Come back here and open settings again.")
-            }
-            FilledButton(
-                "Open App info",
-                Modifier.fillMaxWidth(),
-                sazumi_fill = sazumi_panel,
-                sazumi_color = sazumi_cream
-            ) {
-                sazumi_failed = !sazumi_context.open(
-                    Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        "package:${sazumi_context.packageName}".toUri()
-                    )
-                )
-            }
+        if (sazumi_restricted && sazumi_step == GuideStep.Agree) {
+            SectionTitle("If Android denies access")
+            RestrictedCard()
         }
         SectionTitle("If a button is in the broken part")
         Card(8.dp) {

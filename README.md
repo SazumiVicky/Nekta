@@ -15,7 +15,7 @@ Android 7.0 or newer.
 3. Press **Use this map**, then **Start Nekta**.
 4. Follow the guide to turn on the Accessibility permission.
 
-Android 13 and newer can block this permission for apps from outside the Play Store. Try to turn it on once, then open **App info**, press the three dots, choose **Allow restricted settings** and try again.
+Android 13 and newer can block this permission for apps from outside the Play Store with the message "App was denied access" or "Restricted setting". Try to turn it on once so Android shows the message, then open **App info**, press the three dots, choose **Allow restricted settings** and turn on Nekta again. The three dots option appears only after the first try.
 
 If a button sits in the broken part, turn the phone or connect a mouse with an OTG cable.
 
