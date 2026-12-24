@@ -23,9 +23,8 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.sazumi.nekta.data.Area
 import com.sazumi.nekta.data.NektaSettings
 import com.sazumi.nekta.data.Placement
-import com.sazumi.nekta.voice.Command
 
-enum class PanelMode { Pad, Voice, Keys, Small }
+enum class PanelMode { Pad, Voice, Bar, Keys, Small, Hidden }
 
 const val sazumi_pad_hint = "Slide here to move the cursor"
 
@@ -38,14 +37,13 @@ class PanelState {
     var sazumi_hint by mutableStateOf(sazumi_pad_hint)
     var sazumi_status by mutableStateOf("Press Speak")
     var sazumi_heard by mutableStateOf("Say a command")
-    var sazumi_picked by mutableStateOf<Command?>(null)
+    var sazumi_numbers by mutableStateOf(false)
     var sazumi_listening by mutableStateOf(false)
     var sazumi_level by mutableFloatStateOf(0f)
 
     fun resetVoice() {
         sazumi_status = "Press Speak"
         sazumi_heard = "Say a command"
-        sazumi_picked = null
         sazumi_listening = false
         sazumi_level = 0f
     }

@@ -15,7 +15,7 @@ Android 7.0 or newer.
 3. Press **Use this map**, then **Start Nekta**.
 4. Follow the guide to turn on the Accessibility permission.
 
-Android 13 and newer can block this permission for apps from outside the Play Store with the message "App was denied access" or "Restricted setting". Nekta shows which step is next: try to turn it on once so Android shows the message, open **App info**, press the three dots (or scroll to the bottom), choose **Allow restricted settings** and turn on Nekta again. The option appears only after the first try.
+Android 13 and newer can block this permission for apps from outside the Play Store with the message "App was denied access" or "Restricted setting". Nekta shows which step is next: try to turn it on once so Android shows the message, open **Settings > Apps > App management > Nekta**, press the three dots (or scroll to the bottom), choose **Allow restricted settings** and turn on Nekta again. The option appears only after the first try. Some phones hide it when App info is opened by holding the app icon.
 
 If a button sits in the broken part, turn the phone or connect a mouse with an OTG cable.
 
@@ -32,6 +32,7 @@ If a button sits in the broken part, turn the phone or connect a mouse with an O
 | Two fingers | Scroll in any direction |
 | Push the cursor against the panel | Move the panel to another working part |
 | Down arrow | Hide the panel. Press and hold it to stop Nekta |
+| Android's accessibility button | Show or hide the panel |
 
 ## Voice commands
 
@@ -42,13 +43,25 @@ Press **Speak** first. Choose the language in Settings.
 | Buka WhatsApp | Open WhatsApp |
 | Kembali, Beranda, Aplikasi terakhir | Back, Home, Recent |
 | Geser ke atas, bawah, kiri, kanan | Scroll up, down, left, right |
+| Geser ke bawah 3 kali | Scroll down 3 times |
 | Tampilkan nomor, Sembunyikan nomor | Show numbers, Hide numbers |
-| Tekan empat | Tap four |
+| Tekan empat, Buka nomor 4 | Tap four, Open number 4 |
 | Klik Rina | Click Rina |
-| Tulis halo | Type hello |
-| Hapus teks | Clear text |
-| Naikkan suara, Turunkan suara | Volume up, Volume down |
+| Tahan nomor 4, Tahan Rina | Hold number 4, Hold Rina |
+| Pindahkan panel, Touchpad | Move panel, Touchpad |
+| Tulis halo, Hapus teks, Tempel, Enter | Type hello, Clear text, Paste, Enter |
+| Cari resep nasi goreng, Cari lagu di YouTube | Search fried rice recipe, Search songs on YouTube |
+| Telepon 0812 3456 | Call 0812 3456 |
+| Naikkan suara, Turunkan suara, Matikan suara | Volume up, Volume down, Mute |
+| Putar musik, Jeda, Lagu berikutnya | Play, Pause, Next song |
+| Nyalakan senter, Matikan senter | Flashlight on, Flashlight off |
+| Notifikasi, Pengaturan cepat, Tangkapan layar | Notifications, Quick settings, Screenshot |
+| Kunci layar, Menu daya, Bagi layar | Lock screen, Power menu, Split screen |
+| Buka wifi, Pengaturan bluetooth | Open wifi, Bluetooth settings |
+| Jam berapa, Bantuan | What time is it, Help |
 | Berhenti | Stop |
+
+Join commands with "lalu" or "then", for example "Buka WhatsApp lalu tampilkan nomor". Speech recognition can mishear a word, so check important actions.
 
 ## Permissions
 

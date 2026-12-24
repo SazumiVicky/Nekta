@@ -2,9 +2,12 @@ package com.sazumi.nekta
 
 import com.sazumi.nekta.voice.Command
 import com.sazumi.nekta.voice.Direction
+import com.sazumi.nekta.voice.SettingsPage
+import com.sazumi.nekta.voice.SystemAction
 import com.sazumi.nekta.voice.bestApp
 import com.sazumi.nekta.voice.matchText
 import com.sazumi.nekta.voice.parseCommand
+import com.sazumi.nekta.voice.parseCommands
 import com.sazumi.nekta.voice.parseNumber
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -56,6 +59,49 @@ class CommandsTest {
     }
 
     @Test
+    fun numberCommands() {
+        listOf(
+            "buka nomor 5", "Buka nomor lima", "tolong tekan nomer 5 dong", "klik lima", "nomor 5", "lima",
+            "pilih angka 5", "open number five", "tap 5"
+        ).forEach { assertEquals(it, Command.TapNumber(5), parseCommand(it)) }
+        assertEquals(Command.HoldNumber(3), parseCommand("tahan nomor tiga"))
+        listOf("matikan nomor", "nonaktifkan nomor", "hilangkan nomor ya", "sembunyikan nomer", "turn off numbers")
+            .forEach { assertEquals(it, Command.HideNumbers, parseCommand(it)) }
+        listOf("tampilin nomor", "aktifkan nomor", "nomor").forEach { assertEquals(it, Command.ShowNumbers, parseCommand(it)) }
+    }
+
+    @Test
+    fun naturalCommands() {
+        assertEquals(Command.Open("whatsapp"), parseCommand("Tolong bukain WhatsApp dong"))
+        assertEquals(Command.Back, parseCommand("kembali dong"))
+        assertEquals(Command.ClickText("ya"), parseCommand("klik ya"))
+        assertEquals(Command.HoldText("rina"), parseCommand("tahan Rina"))
+        assertEquals(Command.Scroll(Direction.Down, 3), parseCommand("scroll ke bawah tiga kali"))
+        assertEquals(Command.Scroll(Direction.Down), parseCommand("geser layar ke bawah sedikit"))
+        assertEquals(Command.Type("Halo, saya mau ya"), parseCommand("tolong ketik Halo, saya mau ya"))
+        assertEquals(Command.Search("resep nasi goreng", false), parseCommand("cari resep nasi goreng di Google"))
+        assertEquals(Command.Search("lagu anak", true), parseCommand("Cari lagu anak di YouTube"))
+        assertEquals(Command.Dial("08123456"), parseCommand("telepon 0812 3456"))
+        assertEquals(Command.Torch(true), parseCommand("hidupkan senter"))
+        assertEquals(Command.Mute(true), parseCommand("matikan suara"))
+        assertEquals(Command.Page(SettingsPage.Wifi), parseCommand("buka Wi-Fi"))
+        assertEquals(Command.Page(SettingsPage.Bluetooth), parseCommand("open bluetooth settings"))
+        assertEquals(Command.System(SystemAction.Screenshot), parseCommand("ambil screenshot"))
+        assertEquals(Command.MovePanel, parseCommand("geser panel"))
+        assertEquals(Command.Open("pengaturan"), parseCommand("buka pengaturan"))
+    }
+
+    @Test
+    fun joinedCommands() {
+        assertEquals(
+            listOf(Command.Open("whatsapp"), Command.ShowNumbers),
+            parseCommands("Buka WhatsApp lalu tampilkan nomor")
+        )
+        assertEquals(listOf(Command.Type("makan lalu tidur")), parseCommands("Tulis makan lalu tidur"))
+        assertEquals(emptyList<Command>(), parseCommands("cuaca hari ini"))
+    }
+
+    @Test
     fun unknownCommands() {
         assertNull(parseCommand(""))
         assertNull(parseCommand("tulis"))
@@ -88,6 +134,8 @@ class CommandsTest {
         assertEquals(2, bestApp("you tube", sazumi_apps))
         assertEquals(2, bestApp("yutub", sazumi_apps))
         assertEquals(3, bestApp("chrome", sazumi_apps))
+        assertEquals(1, bestApp("wa", sazumi_apps))
+        assertEquals(5, bestApp("camera", sazumi_apps))
         assertNull(bestApp("telegram", sazumi_apps))
         assertNull(bestApp("kalkulator", sazumi_apps))
         assertNull(bestApp("chrome", emptyList()))
@@ -100,6 +148,8 @@ class CommandsTest {
         assertEquals(listOf(1), matchText("send", sazumi_labels))
         assertEquals(listOf(0), matchText("photos", sazumi_labels))
         assertEquals(emptyList<Int>(), matchText("rin", sazumi_labels))
+        assertEquals(listOf(2), matchText("send latter", sazumi_labels))
+        assertEquals(emptyList<Int>(), matchText("do not send", sazumi_labels))
         assertEquals(emptyList<Int>(), matchText("delete", sazumi_labels))
     }
 }

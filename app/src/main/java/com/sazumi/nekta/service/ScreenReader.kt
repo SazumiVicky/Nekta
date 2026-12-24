@@ -2,6 +2,7 @@ package com.sazumi.nekta.service
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
+import android.graphics.Region
 import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -9,11 +10,12 @@ import android.view.accessibility.AccessibilityWindowInfo
 class ScreenItem(val sazumi_node: AccessibilityNodeInfo, val sazumi_bounds: Rect, val sazumi_parts: List<String>)
 
 class ScreenReader(private val sazumi_service: AccessibilityService) {
-    private val sazumi_items = mutableListOf<ScreenItem>()
+    val sazumi_items = mutableListOf<ScreenItem>()
+    val sazumi_floating = mutableListOf<Rect>()
     private val sazumi_covers = mutableListOf<Rect>()
     private var sazumi_budget = 2500
 
-    fun read(sazumi_width: Int, sazumi_height: Int): List<ScreenItem> {
+    fun read(sazumi_width: Int, sazumi_height: Int) {
         if (Build.VERSION.SDK_INT >= 33) sazumi_service.clearCache()
         val sazumi_screen = Rect(0, 0, sazumi_width, sazumi_height)
         val sazumi_windows = sazumi_service.windows.filter { it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
@@ -22,6 +24,16 @@ class ScreenReader(private val sazumi_service: AccessibilityService) {
         for (sazumi_window in sazumi_windows) {
             val sazumi_bounds = Rect()
             sazumi_window.getBoundsInScreen(sazumi_bounds)
+            if (sazumi_window.type == AccessibilityWindowInfo.TYPE_SYSTEM) {
+                val sazumi_touch = if (Build.VERSION.SDK_INT >= 30) {
+                    Region().also { sazumi_window.getRegionInScreen(it) }.bounds
+                } else {
+                    sazumi_bounds
+                }
+                if (sazumi_touch.width() < sazumi_width / 2 && sazumi_touch.height() < sazumi_height / 2) {
+                    sazumi_floating += Rect(sazumi_touch)
+                }
+            }
             val sazumi_useful = when (sazumi_window.type) {
                 AccessibilityWindowInfo.TYPE_APPLICATION -> sazumi_window == sazumi_app
                 AccessibilityWindowInfo.TYPE_INPUT_METHOD -> true
@@ -33,7 +45,6 @@ class ScreenReader(private val sazumi_service: AccessibilityService) {
             walk(sazumi_root, sazumi_screen)
             sazumi_covers += sazumi_bounds
         }
-        return sazumi_items
     }
 
     private fun walk(sazumi_node: AccessibilityNodeInfo, sazumi_screen: Rect) {

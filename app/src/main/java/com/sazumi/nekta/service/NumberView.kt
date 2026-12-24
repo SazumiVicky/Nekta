@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
 import android.view.animation.LinearInterpolator
@@ -26,7 +27,8 @@ class NumberView(context: Context) : View(context) {
     private var sazumi_time = 200f
     private var sazumi_motion: ValueAnimator? = null
 
-    fun show(sazumi_items: List<ScreenItem>, sazumi_animated: Boolean): List<ScreenItem> {
+    fun show(sazumi_items: List<ScreenItem>, sazumi_covers: List<Rect>, sazumi_animated: Boolean): List<ScreenItem> {
+        val sazumi_blocked = sazumi_covers.map { RectF(it) }
         val sazumi_row = 24 * sazumi_density
         val sazumi_sorted = sazumi_items.sortedWith(
             compareBy<ScreenItem>({ (it.sazumi_bounds.centerY() / sazumi_row).toInt() }, { it.sazumi_bounds.left })
@@ -35,7 +37,7 @@ class NumberView(context: Context) : View(context) {
         val sazumi_kept = mutableListOf<ScreenItem>()
         for (sazumi_item in sazumi_sorted) {
             if (sazumi_new.size == 99) break
-            val sazumi_label = place(sazumi_item, sazumi_new.size + 1, sazumi_new) ?: continue
+            val sazumi_label = place(sazumi_item, sazumi_new.size + 1, sazumi_blocked + sazumi_new.map { it.sazumi_box }) ?: continue
             sazumi_new += sazumi_label
             sazumi_kept += sazumi_item
         }
@@ -63,7 +65,7 @@ class NumberView(context: Context) : View(context) {
         invalidate()
     }
 
-    private fun place(sazumi_item: ScreenItem, sazumi_number: Int, sazumi_used: List<Label>): Label? {
+    private fun place(sazumi_item: ScreenItem, sazumi_number: Int, sazumi_used: List<RectF>): Label? {
         val sazumi_bounds = RectF(sazumi_item.sazumi_bounds)
         val sazumi_text = sazumi_number.toString()
         val sazumi_tight = sazumi_bounds.width() < 110 * sazumi_density || sazumi_bounds.height() < 52 * sazumi_density
@@ -78,13 +80,15 @@ class NumberView(context: Context) : View(context) {
             val sazumi_top = sazumi_bounds.top
             val sazumi_bottom = sazumi_bounds.bottom - sazumi_high
             for (sazumi_y in listOf(sazumi_middle, sazumi_top, sazumi_bottom, sazumi_top - sazumi_high, sazumi_bounds.bottom)) {
-                for (sazumi_x in listOf(sazumi_right, sazumi_left, sazumi_center)) {
+                for (sazumi_x in listOf(
+                    sazumi_right, sazumi_left, sazumi_center, sazumi_bounds.left - sazumi_wide, sazumi_bounds.right
+                )) {
                     val sazumi_shown_x = sazumi_x.coerceIn(0f, (width - sazumi_wide).coerceAtLeast(0f))
                     val sazumi_shown_y = sazumi_y.coerceIn(0f, (height - sazumi_high).coerceAtLeast(0f))
                     val sazumi_box = RectF(
                         sazumi_shown_x, sazumi_shown_y, sazumi_shown_x + sazumi_wide, sazumi_shown_y + sazumi_high
                     )
-                    if (sazumi_used.none { RectF.intersects(it.sazumi_box, sazumi_box) }) {
+                    if (sazumi_used.none { RectF.intersects(it, sazumi_box) }) {
                         return Label(sazumi_text, sazumi_box, sazumi_small)
                     }
                 }

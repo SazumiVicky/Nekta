@@ -4,12 +4,18 @@ import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.camera2.CameraAccessException
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.text.format.DateFormat
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.net.toUri
 import com.sazumi.nekta.data.NektaStore
@@ -22,6 +28,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Date
 import java.util.Locale
 
 class VoiceControl(private val sazumi_service: NektaService, private val sazumi_scope: CoroutineScope) {
@@ -68,7 +75,6 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
         sazumi_reader?.stop()
         sazumi_screen = sazumi_activity
         sazumi_state.sazumi_listening = true
-        sazumi_state.sazumi_picked = null
         sazumi_state.sazumi_status = "Listening"
         sazumi_state.sazumi_heard = "Say a command"
         sazumi_engine = VoiceEngine(
@@ -93,6 +99,7 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
         silence()
         sazumi_screen = null
         sazumi_state.resetVoice()
+        screenChanged()
     }
 
     private fun heard(sazumi_texts: List<String>) {
@@ -100,8 +107,7 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
         silence()
         sazumi_screen?.finish()
         sazumi_screen = null
-        val sazumi_text = sazumi_texts.firstOrNull { parseCommand(it) != null } ?: sazumi_texts.first()
-        run(sazumi_text, if (sazumi_wait) 450 else 0)
+        run(sazumi_texts, if (sazumi_wait) 450 else 0)
     }
 
     private fun failed(sazumi_error: Int, sazumi_silent: Boolean) {
@@ -127,59 +133,135 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
                 "Add this language in your phone's speech service"
             else -> "Wait a moment, then press Speak again"
         }
+        screenChanged()
     }
 
-    fun run(sazumi_text: String, sazumi_wait: Long = 0) {
+    fun run(sazumi_texts: List<String>, sazumi_wait: Long = 0) {
         sazumi_work?.cancel()
-        sazumi_work = sazumi_scope.launch {
+        val sazumi_new = sazumi_scope.launch {
             delay(sazumi_wait)
-            val sazumi_command = parseCommand(sazumi_text)
+            val (sazumi_text, sazumi_commands) = choose(sazumi_texts)
             sazumi_state.sazumi_heard = sazumi_text
-            sazumi_state.sazumi_picked = sazumi_command
-            if (sazumi_command == null) {
-                val sazumi_example = if (sazumi_english) "Open WhatsApp" else "Buka WhatsApp"
-                reply("I do not know this one. Try \"$sazumi_example\"")
-            } else {
+            if (sazumi_commands.isEmpty()) {
+                reply("I do not know this one. Say \"${if (sazumi_english) "Help" else "Bantuan"}\" for examples")
+            }
+            sazumi_commands.forEachIndexed { sazumi_index, sazumi_command ->
+                if (sazumi_index > 0) delay(1500)
                 execute(sazumi_command)
             }
         }
+        sazumi_work = sazumi_new
+        sazumi_new.invokeOnCompletion { screenChanged() }
+    }
+
+    private suspend fun choose(sazumi_texts: List<String>): Pair<String, List<Command>> {
+        val sazumi_parsed = sazumi_texts.map { it to parseCommands(it) }
+        val sazumi_known = sazumi_parsed.filter { it.second.isNotEmpty() }
+        if (sazumi_known.size == 1 && sazumi_texts.size == 1) return sazumi_known.first()
+        var sazumi_apps: List<String>? = null
+        var sazumi_labels: List<List<String>>? = null
+        suspend fun apps() = sazumi_apps ?: launchers().map { it.first }.also { sazumi_apps = it }
+        suspend fun labels() = sazumi_labels ?: read().map { it.sazumi_parts }.also { sazumi_labels = it }
+        for (sazumi_pair in sazumi_known) {
+            val sazumi_fits = when (val sazumi_command = sazumi_pair.second.first()) {
+                is Command.Open -> bestApp(sazumi_command.sazumi_name, apps()) != null
+                is Command.ClickText -> matchText(sazumi_command.sazumi_text, labels()).isNotEmpty()
+                is Command.HoldText -> matchText(sazumi_command.sazumi_text, labels()).isNotEmpty()
+                is Command.TapNumber -> !sazumi_numbering || sazumi_command.sazumi_number in 1..sazumi_items.size
+                is Command.HoldNumber -> !sazumi_numbering || sazumi_command.sazumi_number in 1..sazumi_items.size
+                else -> true
+            }
+            if (sazumi_fits) return sazumi_pair
+        }
+        if (sazumi_known.isNotEmpty()) return sazumi_known.first()
+        for (sazumi_text in sazumi_texts) {
+            val sazumi_clean = cleanText(sazumi_text)
+            if (labels().count { sazumi_parts -> sazumi_parts.any { cleanText(it) == sazumi_clean } } == 1) {
+                return sazumi_text to listOf(Command.ClickText(sazumi_text))
+            }
+            if (bestApp(sazumi_text, apps(), 0.9f) != null) return sazumi_text to listOf(Command.Open(sazumi_text))
+        }
+        return sazumi_texts.first() to emptyList()
     }
 
     private suspend fun execute(sazumi_command: Command) {
         when (sazumi_command) {
             is Command.Open -> openApp(sazumi_command.sazumi_name)
             is Command.Scroll -> {
-                sazumi_service.scrollScreen(sazumi_command.sazumi_direction)
+                repeat(sazumi_command.sazumi_times) { sazumi_index ->
+                    if (sazumi_index > 0) delay(700)
+                    sazumi_service.scrollScreen(sazumi_command.sazumi_direction)
+                }
                 reply("Scrolling ${sazumi_command.sazumi_direction.name.lowercase(Locale.ROOT)}")
             }
-            is Command.TapNumber -> {
-                val sazumi_item = sazumi_items.getOrNull(sazumi_command.sazumi_number - 1)
-                when {
-                    !sazumi_numbering -> reply("Say \"${if (sazumi_english) "Show numbers" else "Tampilkan nomor"}\" first")
-                    sazumi_item == null -> reply("There is no number ${sazumi_command.sazumi_number}")
-                    else -> click(sazumi_item, "number ${sazumi_command.sazumi_number}")
-                }
-            }
-            is Command.ClickText -> {
-                val sazumi_found = read()
-                val sazumi_match = matchText(sazumi_command.sazumi_text, sazumi_found.map { it.sazumi_parts })
-                when (sazumi_match.size) {
-                    0 -> reply("No button says \"${sazumi_command.sazumi_text}\"")
-                    1 -> click(sazumi_found[sazumi_match.first()], "\"${sazumi_command.sazumi_text}\"")
-                    else -> reply("${sazumi_match.size} buttons match. Use numbers instead")
-                }
-            }
+            is Command.TapNumber -> pressNumber(sazumi_command.sazumi_number, false)
+            is Command.HoldNumber -> pressNumber(sazumi_command.sazumi_number, true)
+            is Command.ClickText -> pressText(sazumi_command.sazumi_text, false)
+            is Command.HoldText -> pressText(sazumi_command.sazumi_text, true)
             is Command.Type -> type(sazumi_command.sazumi_text)
+            is Command.Search -> {
+                val sazumi_address = if (sazumi_command.sazumi_video) "https://www.youtube.com/results?search_query="
+                else "https://www.google.com/search?q="
+                start(
+                    Intent(Intent.ACTION_VIEW, (sazumi_address + Uri.encode(sazumi_command.sazumi_text)).toUri()),
+                    "Searching \"${sazumi_command.sazumi_text}\""
+                )
+            }
+            is Command.Dial -> start(
+                Intent(Intent.ACTION_DIAL, "tel:${sazumi_command.sazumi_number}".toUri()),
+                "Press the call button to call"
+            )
             is Command.Volume -> changeVolume(sazumi_command.sazumi_up)
+            is Command.Mute -> mute(sazumi_command.sazumi_on)
+            is Command.Torch -> torch(sazumi_command.sazumi_on)
+            is Command.Media -> media(sazumi_command.sazumi_action)
+            is Command.System -> when (sazumi_command.sazumi_action) {
+                SystemAction.Notifications -> global(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS, "Showing notifications")
+                SystemAction.QuickSettings -> global(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS, "Showing quick settings")
+                SystemAction.Lock -> global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN, "Locking the screen")
+                SystemAction.Screenshot -> global(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT, "Screenshot taken")
+                SystemAction.Power -> global(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG, "Showing the power menu")
+                SystemAction.Split -> global(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN, "Splitting the screen")
+            }
+            is Command.Page -> start(
+                Intent(
+                    when (sazumi_command.sazumi_page) {
+                        SettingsPage.Wifi -> Settings.ACTION_WIFI_SETTINGS
+                        SettingsPage.Bluetooth -> Settings.ACTION_BLUETOOTH_SETTINGS
+                        SettingsPage.Location -> Settings.ACTION_LOCATION_SOURCE_SETTINGS
+                        SettingsPage.Battery -> Intent.ACTION_POWER_USAGE_SUMMARY
+                        SettingsPage.Display -> Settings.ACTION_DISPLAY_SETTINGS
+                        SettingsPage.Sound -> Settings.ACTION_SOUND_SETTINGS
+                    }
+                ),
+                "Opening ${sazumi_command.sazumi_page.name} settings"
+            )
             Command.Back -> global(AccessibilityService.GLOBAL_ACTION_BACK, "Going back")
             Command.Home -> global(AccessibilityService.GLOBAL_ACTION_HOME, "Going home")
             Command.Recent -> global(AccessibilityService.GLOBAL_ACTION_RECENTS, "Showing recent apps")
             Command.ShowNumbers -> showNumbers()
             Command.HideNumbers -> {
                 hideNumbers()
+                sazumi_service.numbersChanged()
                 reply("Numbers are hidden")
             }
+            Command.MovePanel -> reply(if (sazumi_service.movePanelAway()) "Panel moved" else "No other place works")
+            Command.Touchpad -> if (sazumi_state.sazumi_settings.sazumi_pad) {
+                sazumi_service.openPad()
+            } else {
+                reply("Touchpad is off in Nekta")
+            }
             Command.ClearText -> type(null)
+            Command.Paste -> field("Pasted") { it.performAction(AccessibilityNodeInfo.ACTION_PASTE) }
+            Command.Enter -> field("Pressed enter") {
+                Build.VERSION.SDK_INT >= 30 &&
+                    it.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+            }
+            Command.Time -> reply("It is ${DateFormat.getTimeFormat(sazumi_service).format(Date())}")
+            Command.Help -> reply(
+                if (sazumi_english) "Try: Open WhatsApp, Show numbers, Tap four, Scroll down, Search recipes, Flashlight on"
+                else "Try: Buka WhatsApp, Tampilkan nomor, Tekan empat, Geser ke bawah, Cari resep, Nyalakan senter"
+            )
             Command.Stop -> NektaStore.update { it.copy(sazumi_active = false) }
         }
     }
@@ -188,45 +270,99 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
         reply(if (sazumi_service.performGlobalAction(sazumi_action)) sazumi_text else "Android did not allow this")
     }
 
-    private suspend fun openApp(sazumi_name: String) {
+    private fun start(sazumi_intent: Intent, sazumi_text: String) = try {
+        sazumi_service.startActivity(sazumi_intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        reply(sazumi_text)
+    } catch (sazumi_error: RuntimeException) {
+        reply("This phone could not open it")
+    }
+
+    private suspend fun launchers() = withContext(Dispatchers.IO) {
         val sazumi_manager = sazumi_service.packageManager
-        val sazumi_apps = withContext(Dispatchers.IO) {
-            sazumi_manager
-                .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-                .map { it.loadLabel(sazumi_manager).toString() to it.activityInfo }
-        }
+        sazumi_manager
+            .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .map { it.loadLabel(sazumi_manager).toString() to it.activityInfo }
+    }
+
+    private suspend fun openApp(sazumi_name: String) {
+        val sazumi_apps = launchers()
         val sazumi_index = bestApp(sazumi_name, sazumi_apps.map { it.first })
         if (sazumi_index == null) {
             reply("No app is called \"$sazumi_name\"")
             return
         }
         val (sazumi_label, sazumi_info) = sazumi_apps[sazumi_index]
-        val sazumi_intent = Intent(Intent.ACTION_MAIN)
-            .addCategory(Intent.CATEGORY_LAUNCHER)
-            .setClassName(sazumi_info.packageName, sazumi_info.name)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        try {
-            sazumi_service.startActivity(sazumi_intent)
-            reply("Opening $sazumi_label")
-        } catch (sazumi_error: RuntimeException) {
-            reply("$sazumi_label did not open")
+        start(
+            Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setClassName(sazumi_info.packageName, sazumi_info.name)
+                .addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
+            "Opening $sazumi_label"
+        )
+    }
+
+    private suspend fun scan() = withContext(Dispatchers.Default) {
+        ScreenReader(sazumi_service).also { it.read(sazumi_service.sazumi_width, sazumi_service.sazumi_height) }
+    }
+
+    private suspend fun read() = scan().sazumi_items
+
+    private suspend fun pressNumber(sazumi_number: Int, sazumi_long: Boolean) {
+        if (!sazumi_numbering) {
+            val sazumi_found = read()
+            val sazumi_same = sazumi_found.filter { "$sazumi_number" in it.sazumi_parts }
+            if (sazumi_same.size == 1) {
+                press(sazumi_same.first(), "$sazumi_number", sazumi_long)
+            } else {
+                showNumbers()
+                if (sazumi_items.isNotEmpty()) reply("Here are the numbers. Say it again")
+            }
+            return
+        }
+        val sazumi_item = sazumi_items.getOrNull(sazumi_number - 1)
+        if (sazumi_item == null) reply("There is no number $sazumi_number")
+        else press(sazumi_item, "number $sazumi_number", sazumi_long)
+    }
+
+    private suspend fun pressText(sazumi_text: String, sazumi_long: Boolean) {
+        val sazumi_found = read()
+        val sazumi_match = matchText(sazumi_text, sazumi_found.map { it.sazumi_parts })
+        when (sazumi_match.size) {
+            0 -> reply("No button says \"$sazumi_text\"")
+            1 -> press(sazumi_found[sazumi_match.first()], "\"$sazumi_text\"", sazumi_long)
+            else -> {
+                if (!sazumi_numbering) showNumbers()
+                reply("${sazumi_match.size} buttons match. Say the number")
+            }
         }
     }
 
-    private suspend fun read() = withContext(Dispatchers.Default) {
-        ScreenReader(sazumi_service).read(sazumi_service.sazumi_width, sazumi_service.sazumi_height)
-    }
-
-    private fun click(sazumi_item: ScreenItem, sazumi_name: String) {
+    private fun press(sazumi_item: ScreenItem, sazumi_name: String, sazumi_long: Boolean) {
         val sazumi_x = sazumi_item.sazumi_bounds.exactCenterX()
         val sazumi_y = sazumi_item.sazumi_bounds.exactCenterY()
-        if (sazumi_item.sazumi_node.performAction(AccessibilityNodeInfo.ACTION_CLICK) ||
-            sazumi_service.tapAt(sazumi_x, sazumi_y)
-        ) {
-            reply("Pressed $sazumi_name")
-        } else {
-            reply("I could not press $sazumi_name")
+        val sazumi_action = if (sazumi_long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
+        val sazumi_done = sazumi_item.sazumi_node.performAction(sazumi_action) ||
+            if (sazumi_long) sazumi_service.holdAt(sazumi_x, sazumi_y) else sazumi_service.tapAt(sazumi_x, sazumi_y)
+        reply(
+            when {
+                !sazumi_done -> "I could not press $sazumi_name"
+                sazumi_long -> "Held $sazumi_name"
+                else -> "Pressed $sazumi_name"
+            }
+        )
+    }
+
+    private suspend fun field(sazumi_text: String, sazumi_action: (AccessibilityNodeInfo) -> Boolean) {
+        val sazumi_result = withContext(Dispatchers.Default) {
+            val sazumi_field = sazumi_service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            when {
+                sazumi_field == null || !sazumi_field.isEditable -> "Press a text field first"
+                sazumi_field.isPassword -> "Nekta does not use password fields"
+                sazumi_action(sazumi_field) -> sazumi_text
+                else -> "This field did not accept it"
+            }
         }
+        reply(sazumi_result)
     }
 
     private suspend fun type(sazumi_text: String?) {
@@ -277,32 +413,83 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
         reply(if (sazumi_up) "Volume up" else "Volume down")
     }
 
-    private suspend fun showNumbers() {
-        sazumi_numbering = true
-        sazumi_service.watchScreen(true)
-        loadNumbers(true)
-        reply(if (sazumi_items.isEmpty()) "No buttons found here" else "Every button has a number")
+    private fun mute(sazumi_on: Boolean) {
+        val sazumi_audio = sazumi_service.getSystemService(AudioManager::class.java)
+        val sazumi_step = if (sazumi_on) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE
+        sazumi_audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, sazumi_step, AudioManager.FLAG_SHOW_UI)
+        if (sazumi_audio.isStreamMute(AudioManager.STREAM_MUSIC) != sazumi_on) {
+            VoiceActivity.open(sazumi_service, sazumi_step)
+        }
+        reply(if (sazumi_on) "Sound is off" else "Sound is on")
     }
 
-    private suspend fun loadNumbers(sazumi_animated: Boolean) {
-        val sazumi_found = read()
-        if (!sazumi_numbering) return
-        val sazumi_panel = sazumi_service.panelRect()
-        sazumi_items = sazumi_service.showLabels(
-            sazumi_found.filterNot {
-                sazumi_panel.contains(it.sazumi_bounds.centerX(), it.sazumi_bounds.centerY())
-            },
-            sazumi_animated
+    private fun media(sazumi_action: MediaAction) {
+        val sazumi_audio = sazumi_service.getSystemService(AudioManager::class.java)
+        val sazumi_key = when (sazumi_action) {
+            MediaAction.Toggle -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            MediaAction.Next -> KeyEvent.KEYCODE_MEDIA_NEXT
+            MediaAction.Previous -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+        }
+        sazumi_audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, sazumi_key))
+        sazumi_audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, sazumi_key))
+        reply(
+            when (sazumi_action) {
+                MediaAction.Toggle -> "Play or pause"
+                MediaAction.Next -> "Next song"
+                MediaAction.Previous -> "Previous song"
+            }
         )
     }
+
+    private fun torch(sazumi_on: Boolean) {
+        val sazumi_cameras = sazumi_service.getSystemService(CameraManager::class.java)
+        try {
+            val sazumi_id = sazumi_cameras.cameraIdList.firstOrNull {
+                sazumi_cameras.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+            if (sazumi_id == null) {
+                reply("This phone has no flashlight")
+                return
+            }
+            sazumi_cameras.setTorchMode(sazumi_id, sazumi_on)
+            reply(if (sazumi_on) "Flashlight is on" else "Flashlight is off")
+        } catch (sazumi_error: CameraAccessException) {
+            reply("The camera is busy")
+        }
+    }
+
+    private suspend fun showNumbers() {
+        sazumi_numbering = true
+        sazumi_state.sazumi_numbers = true
+        sazumi_service.watchScreen(true)
+        loadNumbers(true)
+        sazumi_service.numbersChanged()
+        reply(
+            if (sazumi_items.isEmpty()) "No buttons found here"
+            else "Say a number"
+        )
+    }
+
+    private suspend fun loadNumbers(sazumi_first: Boolean) {
+        val sazumi_found = scan()
+        if (!sazumi_numbering) return
+        if (!sazumi_first && busy()) {
+            sazumi_changed = true
+            return
+        }
+        sazumi_items = sazumi_service.showLabels(sazumi_found.sazumi_items, sazumi_found.sazumi_floating, sazumi_first)
+    }
+
+    private fun busy() = sazumi_state.sazumi_listening || sazumi_screen != null || sazumi_work?.isActive == true
 
     fun hideNumbers() {
         sazumi_refresh?.cancel()
         sazumi_items = emptyList()
         if (!sazumi_numbering) return
         sazumi_numbering = false
+        sazumi_state.sazumi_numbers = false
         sazumi_service.watchScreen(false)
-        sazumi_service.showLabels(emptyList(), false)
+        sazumi_service.showLabels(emptyList(), emptyList(), false)
     }
 
     fun screenChanged() {
@@ -310,7 +497,7 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
         sazumi_changed = true
         if (sazumi_refresh?.isActive == true) return
         sazumi_refresh = sazumi_scope.launch {
-            while (sazumi_changed) {
+            while (sazumi_changed && !busy()) {
                 sazumi_changed = false
                 delay(250)
                 loadNumbers(false)

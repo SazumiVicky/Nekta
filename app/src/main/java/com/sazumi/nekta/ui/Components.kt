@@ -94,6 +94,8 @@ object NektaIcons {
     )
     val sazumi_down = LineIcon("M5 9l7 7 7 -7", 2.2f)
     val sazumi_check = LineIcon("M5 12.5l5 5L19 7.5", 2.6f)
+    val sazumi_numbers_off = LineIcon("M10 4L8 20M16 4l-2 16M5 9h14M4.5 15h14M3 3l18 18", 2f)
+    val sazumi_move = LineIcon("M12 3v18M8 7l4 -4 4 4M8 17l4 4 4 -4", 2.2f)
     val sazumi_up = LineIcon("M5 15l7 -7 7 7", 2.2f)
 }
 

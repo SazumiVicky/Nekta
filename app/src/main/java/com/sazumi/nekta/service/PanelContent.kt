@@ -46,10 +46,10 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -72,9 +72,7 @@ import com.sazumi.nekta.ui.sazumi_panel
 import com.sazumi.nekta.ui.sazumi_sky
 import com.sazumi.nekta.ui.sazumi_track
 import com.sazumi.nekta.ui.titleStyle
-import com.sazumi.nekta.voice.Command
 import com.sazumi.nekta.voice.Direction
-import com.sazumi.nekta.voice.parseCommand
 import kotlin.math.max
 
 @Composable
@@ -106,8 +104,10 @@ fun PanelContent(sazumi_service: NektaService) {
         when (sazumi_state.sazumi_mode) {
             PanelMode.Pad -> PadPanel(sazumi_service, sazumi_place)
             PanelMode.Voice -> VoicePanel(sazumi_service, sazumi_place)
+            PanelMode.Bar -> BarPanel(sazumi_service, sazumi_place)
             PanelMode.Keys -> KeysPanel(sazumi_service)
             PanelMode.Small -> SmallPanel(sazumi_service)
+            PanelMode.Hidden -> Unit
         }
     }
 }
@@ -287,6 +287,7 @@ private fun HideButton(sazumi_service: NektaService, sazumi_modifier: Modifier) 
         when {
             sazumi_up -> "Show panel"
             sazumi_state.sazumi_mode == PanelMode.Keys -> "Hide buttons"
+            sazumi_state.sazumi_mode == PanelMode.Bar -> "Hide panel"
             else -> "Hide touchpad"
         },
         sazumi_modifier,
@@ -501,35 +502,101 @@ private fun VoicePanel(sazumi_service: NektaService, sazumi_place: Placement) {
 
 @Composable
 private fun Chips(sazumi_service: NektaService, sazumi_side: Float) {
-    val sazumi_state = sazumi_service.sazumi_state
-    val sazumi_commands = if (sazumi_state.sazumi_settings.sazumi_english) {
-        listOf("Show numbers", "Tap four", "Click Rina", "Open WhatsApp")
+    val sazumi_commands = if (sazumi_service.sazumi_state.sazumi_settings.sazumi_english) {
+        listOf(
+            "Show numbers", "Scroll down", "Scroll up", "Back", "Home", "Notifications", "Flashlight on", "Screenshot", "Help"
+        )
     } else {
-        listOf("Tampilkan nomor", "Tekan empat", "Klik Rina", "Buka WhatsApp")
+        listOf(
+            "Tampilkan nomor", "Geser ke bawah", "Geser ke atas", "Kembali", "Beranda", "Notifikasi",
+            "Nyalakan senter", "Tangkapan layar", "Bantuan"
+        )
     }
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.padding(start = sazumi_side.dp, top = 4.dp, end = sazumi_side.dp)
     ) {
-        sazumi_commands.forEach { sazumi_text ->
-            val sazumi_command: Command? = remember(sazumi_text) { parseCommand(sazumi_text) }
-            val sazumi_on = sazumi_state.sazumi_picked == sazumi_command
+        sazumi_commands.forEachIndexed { sazumi_index, sazumi_text ->
             FilledButton(
                 sazumi_text,
-                Modifier.semantics { selected = sazumi_on },
-                sazumi_fill = if (sazumi_on) sazumi_coral else sazumi_panel,
-                sazumi_color = if (sazumi_on) sazumi_ink else sazumi_cream,
+                sazumi_fill = if (sazumi_index == 0) sazumi_cream else sazumi_panel,
+                sazumi_color = if (sazumi_index == 0) sazumi_ink else sazumi_cream,
                 sazumi_height = 48.dp,
                 sazumi_radius = 24.dp,
                 sazumi_font = 16,
                 sazumi_side = 18.dp
             ) {
                 sazumi_service.sazumi_voice.cancel()
-                sazumi_service.sazumi_voice.run(sazumi_text)
+                sazumi_service.sazumi_voice.run(listOf(sazumi_text))
             }
         }
     }
+}
+
+@Composable
+private fun BarPanel(sazumi_service: NektaService, sazumi_place: Placement) {
+    val sazumi_state = sazumi_service.sazumi_state
+    val sazumi_shape = RoundedCornerShape(28.dp)
+    if (sazumi_place.sazumi_area.sazumi_width < sazumi_bar_width) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+            modifier = Modifier
+                .fillMaxSize()
+                .background(sazumi_ink, sazumi_shape)
+                .padding(10.dp)
+        ) { BarButtons(sazumi_service, 52.dp) }
+        return
+    }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(sazumi_ink, sazumi_shape)
+            .padding(start = 16.dp, end = 10.dp)
+    ) {
+        Column(
+            Modifier
+                .weight(1f)
+                .semantics { liveRegion = LiveRegionMode.Polite }
+        ) {
+            Text(
+                sazumi_state.sazumi_heard,
+                style = bodyStyle(15, FontWeight.SemiBold, 1.25f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                sazumi_state.sazumi_status,
+                style = bodyStyle(12, FontWeight.Normal, 1.25f),
+                color = sazumi_muted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        BarButtons(sazumi_service, 48.dp)
+    }
+}
+
+@Composable
+private fun BarButtons(sazumi_service: NektaService, sazumi_size: Dp) {
+    val sazumi_state = sazumi_service.sazumi_state
+    val sazumi_modifier = Modifier.size(sazumi_size)
+    NavButton(
+        NektaIcons.sazumi_mic_bold,
+        if (sazumi_state.sazumi_listening) "Listening" else "Speak",
+        sazumi_modifier,
+        if (sazumi_state.sazumi_listening) sazumi_coral else sazumi_sky,
+        sazumi_ink
+    ) { sazumi_service.sazumi_voice.speak() }
+    NavButton(NektaIcons.sazumi_numbers_off, "Hide numbers", sazumi_modifier) {
+        sazumi_service.sazumi_voice.cancel()
+        sazumi_service.sazumi_voice.run(listOf("Hide numbers"))
+    }
+    NavButton(NektaIcons.sazumi_move, "Move panel", sazumi_modifier) { sazumi_service.movePanelAway() }
+    HideButton(sazumi_service, sazumi_modifier)
 }
 
 @Composable
@@ -553,7 +620,7 @@ private fun Actions(sazumi_service: NektaService, sazumi_pad_on: Boolean, sazumi
         FilledButton(
             if (sazumi_listening) "Listening" else "Speak",
             Modifier.weight(1f),
-            sazumi_fill = sazumi_sky,
+            sazumi_fill = if (sazumi_listening) sazumi_coral else sazumi_sky,
             sazumi_height = sazumi_height,
             sazumi_side = 12.dp,
             sazumi_icon = NektaIcons.sazumi_mic_bold

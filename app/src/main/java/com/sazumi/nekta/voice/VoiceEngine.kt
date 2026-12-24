@@ -10,6 +10,18 @@ import android.speech.SpeechRecognizer
 import kotlin.math.max
 import kotlin.math.min
 
+private val sazumi_indonesian_words = listOf(
+    "buka", "tekan nomor", "klik", "tahan nomor", "tulis", "cari", "geser ke atas", "geser ke bawah", "geser ke kiri",
+    "geser ke kanan", "tampilkan nomor", "sembunyikan nomor", "pindahkan panel", "kembali", "beranda", "notifikasi",
+    "nyalakan senter", "matikan senter", "naikkan suara", "turunkan suara", "tangkapan layar", "kunci layar"
+)
+
+private val sazumi_english_words = listOf(
+    "open", "tap number", "click", "hold number", "type", "search", "scroll up", "scroll down", "scroll left",
+    "scroll right", "show numbers", "hide numbers", "move panel", "back", "home", "notifications",
+    "flashlight on", "flashlight off", "volume up", "volume down", "screenshot", "lock screen"
+)
+
 class VoiceEngine(
     private val sazumi_context: Context,
     private val sazumi_english: Boolean,
@@ -20,6 +32,7 @@ class VoiceEngine(
 ) {
     private var sazumi_recognizer: SpeechRecognizer? = null
     private var sazumi_local = false
+    private var sazumi_partial = ""
     private var sazumi_low = Float.MAX_VALUE
     private var sazumi_high = -Float.MAX_VALUE
 
@@ -46,7 +59,15 @@ class VoiceEngine(
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (sazumi_english) "en-US" else "id-ID")
                 .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, sazumi_context.packageName)
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 10)
+                .apply {
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        putStringArrayListExtra(
+                            RecognizerIntent.EXTRA_BIASING_STRINGS,
+                            ArrayList(if (sazumi_english) sazumi_english_words else sazumi_indonesian_words)
+                        )
+                    }
+                }
         )
     }
 
@@ -79,13 +100,15 @@ class VoiceEngine(
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
-            if (sazumi_recognizer === sazumi_owner) words(partialResults).firstOrNull()?.let(sazumi_on_text)
+            if (sazumi_recognizer !== sazumi_owner) return
+            sazumi_partial = words(partialResults).firstOrNull() ?: return
+            sazumi_on_text(sazumi_partial)
         }
 
         override fun onResults(results: Bundle?) {
             if (sazumi_recognizer !== sazumi_owner) return
             close()
-            val sazumi_words = words(results)
+            val sazumi_words = words(results).ifEmpty { listOf(sazumi_partial).filter { it.isNotBlank() } }
             if (sazumi_words.isEmpty()) sazumi_on_fail(SpeechRecognizer.ERROR_NO_MATCH, false)
             else sazumi_on_heard(sazumi_words)
         }
@@ -99,6 +122,10 @@ class VoiceEngine(
             if (sazumi_local && sazumi_no_language && SpeechRecognizer.isRecognitionAvailable(sazumi_context)) {
                 sazumi_local = false
                 open()
+                return
+            }
+            if (error == SpeechRecognizer.ERROR_NO_MATCH && sazumi_partial.isNotBlank()) {
+                sazumi_on_heard(listOf(sazumi_partial))
                 return
             }
             sazumi_on_fail(error, sazumi_high - sazumi_low < 0.5f)

@@ -47,6 +47,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+const val sazumi_bar_width = 330f
+
 class NektaService : AccessibilityService() {
     companion object {
         val sazumi_current = MutableStateFlow<NektaService?>(null)
@@ -78,6 +80,7 @@ class NektaService : AccessibilityService() {
     private var sazumi_numbers: NumberView? = null
     private var sazumi_panel_view: ComposeView? = null
     private var sazumi_owner: OverlayOwner? = null
+    private var sazumi_button: SystemButton? = null
     private val sazumi_blockers = mutableListOf<View>()
 
     private var sazumi_density = 1f
@@ -110,6 +113,12 @@ class NektaService : AccessibilityService() {
         sazumi_windows = getSystemService(WindowManager::class.java)
         sazumi_displays = getSystemService(DisplayManager::class.java)
         sazumi_current.value = this
+        if (Build.VERSION.SDK_INT >= 26) {
+            sazumi_button?.close()
+            sazumi_button = SystemButton(this, ::togglePanel) {
+                if (sazumi_state.sazumi_mode == PanelMode.Small) change(PanelMode.Hidden)
+            }
+        }
         sazumi_watch?.cancel()
         sazumi_watch = sazumi_scope.launch {
             NektaStore.sazumi_settings.filterNotNull().collect { applySettings(it) }
@@ -135,6 +144,8 @@ class NektaService : AccessibilityService() {
         sazumi_watch?.cancel()
         sazumi_change?.cancel()
         removeWindows()
+        if (Build.VERSION.SDK_INT >= 26) sazumi_button?.close()
+        sazumi_button = null
         if (sazumi_current.value === this) sazumi_current.value = null
     }
 
@@ -310,16 +321,20 @@ class NektaService : AccessibilityService() {
                 delay(if (motionOn()) 180 else 0)
             }
             val sazumi_view = sazumi_panel_view ?: return@launch
-            if (sazumi_mode != PanelMode.Voice) sazumi_voice.cancel()
+            if (sazumi_mode != PanelMode.Voice && sazumi_mode != PanelMode.Bar) {
+                sazumi_voice.cancel()
+                sazumi_voice.hideNumbers()
+            }
             sazumi_frame = frameFor(sazumi_mode, sazumi_place)
             val sazumi_params = overlayParams(
-                (sazumi_frame.sazumi_width * sazumi_density).roundToInt(),
-                (sazumi_frame.sazumi_height * sazumi_density).roundToInt(),
+                (sazumi_frame.sazumi_width * sazumi_density).roundToInt().coerceAtLeast(1),
+                (sazumi_frame.sazumi_height * sazumi_density).roundToInt().coerceAtLeast(1),
                 true
             )
             sazumi_params.x = (sazumi_frame.sazumi_left * sazumi_density).roundToInt()
             sazumi_params.y = (sazumi_frame.sazumi_top * sazumi_density).roundToInt()
             sazumi_windows.updateViewLayout(sazumi_view, sazumi_params)
+            sazumi_view.visibility = if (sazumi_mode == PanelMode.Hidden) View.GONE else View.VISIBLE
             sazumi_state.sazumi_mode = sazumi_mode
             sazumi_state.sazumi_placement = sazumi_place
             sazumi_cursor?.visibility = if (sazumi_mode == PanelMode.Pad) View.VISIBLE else View.GONE
@@ -334,13 +349,17 @@ class NektaService : AccessibilityService() {
     private fun frameFor(sazumi_mode: PanelMode, sazumi_place: Placement): Area {
         val sazumi_area = sazumi_place.sazumi_area
         if (sazumi_mode == PanelMode.Pad || sazumi_mode == PanelMode.Voice) return sazumi_area
+        if (sazumi_mode == PanelMode.Hidden) return Area(0f, 0f, 0f, 0f)
         val sazumi_screen_width = sazumi_width / sazumi_density
         val sazumi_screen_height = sazumi_height / sazumi_density
         val sazumi_safe = sazumi_state.sazumi_safe
         var sazumi_wide = 56f
         var sazumi_high = 56f
-        if (sazumi_mode == PanelMode.Keys) {
-            val sazumi_count = if (sazumi_settings.sazumi_voice) 5 else 4
+        if (sazumi_mode == PanelMode.Bar && sazumi_area.sazumi_width >= sazumi_bar_width) {
+            sazumi_wide = min(sazumi_area.sazumi_width - 16f, 460f)
+            sazumi_high = 72f
+        } else if (sazumi_mode == PanelMode.Keys || sazumi_mode == PanelMode.Bar) {
+            val sazumi_count = if (sazumi_mode == PanelMode.Keys && sazumi_settings.sazumi_voice) 5 else 4
             val sazumi_fit = ((sazumi_area.sazumi_width - 16f) / 60f).toInt().coerceIn(1, sazumi_count)
             sazumi_wide = sazumi_fit * 60f + 16f
             sazumi_high = ceil(sazumi_count.toFloat() / sazumi_fit) * 60f + 16f
@@ -371,7 +390,39 @@ class NektaService : AccessibilityService() {
     fun openMain() = change(mainMode())
 
     private fun change(sazumi_mode: PanelMode) {
-        sazumi_state.sazumi_placement?.let { show(sazumi_mode, it) }
+        val sazumi_place = sazumi_state.sazumi_placement ?: return
+        show(if (sazumi_mode == PanelMode.Voice && sazumi_state.sazumi_numbers) PanelMode.Bar else sazumi_mode, sazumi_place)
+    }
+
+    fun numbersChanged() {
+        val sazumi_mode = sazumi_state.sazumi_mode
+        val sazumi_wanted = if (sazumi_state.sazumi_numbers) PanelMode.Bar else PanelMode.Voice
+        if (sazumi_mode != sazumi_wanted && (sazumi_mode == PanelMode.Voice || sazumi_mode == PanelMode.Bar)) {
+            change(sazumi_wanted)
+        }
+    }
+
+    fun movePanelAway(): Boolean {
+        val sazumi_place = placeAway(
+            screenMap(),
+            sazumi_width / sazumi_density,
+            sazumi_height / sazumi_density,
+            sazumi_settings.sazumi_panel_height,
+            (sazumi_frame.sazumi_left + sazumi_frame.sazumi_right) / 2,
+            (sazumi_frame.sazumi_top + sazumi_frame.sazumi_bottom) / 2
+        ) ?: return false
+        show(sazumi_state.sazumi_mode, sazumi_place)
+        return true
+    }
+
+    private fun togglePanel() {
+        val sazumi_mode = sazumi_state.sazumi_mode
+        when {
+            !sazumi_settings.sazumi_active -> NektaStore.update { it.copy(sazumi_active = true) }
+            sazumi_mode == PanelMode.Hidden || sazumi_mode == PanelMode.Small ||
+                (sazumi_mode == PanelMode.Keys && mainMode() != PanelMode.Keys) -> openMain()
+            else -> hidePanel()
+        }
     }
 
     fun hidePanel() {
@@ -379,7 +430,15 @@ class NektaService : AccessibilityService() {
         val sazumi_tiny = sazumi_place.sazumi_area.sazumi_width < 300f && sazumi_place.sazumi_area.sazumi_height < 300f
         val sazumi_keys = sazumi_state.sazumi_mode != PanelMode.Keys && (sazumi_settings.sazumi_keys || sazumi_tiny)
         dropHold()
-        show(if (sazumi_keys) PanelMode.Keys else PanelMode.Small, sazumi_place)
+        val sazumi_away = Build.VERSION.SDK_INT >= 26 && sazumi_button?.ready() == true
+        show(
+            when {
+                sazumi_keys -> PanelMode.Keys
+                sazumi_away -> PanelMode.Hidden
+                else -> PanelMode.Small
+            },
+            sazumi_place
+        )
     }
 
     fun stopNekta() {
@@ -523,6 +582,12 @@ class NektaService : AccessibilityService() {
         return true
     }
 
+    fun holdAt(sazumi_at_x: Float, sazumi_at_y: Float): Boolean {
+        if (panelRect().contains(sazumi_at_x.toInt(), sazumi_at_y.toInt())) return false
+        sazumi_gestures.press(sazumi_at_x, sazumi_at_y, 700) {}
+        return true
+    }
+
     fun scrollBy(sazumi_dx: Float, sazumi_dy: Float) {
         val sazumi_free = freeArea()
         val sazumi_inside = sazumi_free.contains(sazumi_x.toInt(), sazumi_y.toInt())
@@ -582,13 +647,13 @@ class NektaService : AccessibilityService() {
         }
     }
 
-    fun showLabels(sazumi_items: List<ScreenItem>, sazumi_animated: Boolean): List<ScreenItem> {
+    fun showLabels(sazumi_items: List<ScreenItem>, sazumi_floating: List<Rect>, sazumi_animated: Boolean): List<ScreenItem> {
         val sazumi_view = sazumi_numbers ?: return emptyList()
         if (sazumi_items.isEmpty()) {
             sazumi_view.clear()
             return emptyList()
         }
-        return sazumi_view.show(sazumi_items, sazumi_animated)
+        return sazumi_view.show(sazumi_items, sazumi_floating + panelRect(), sazumi_animated)
     }
 
     private fun buildBlockers(sazumi_place: Placement) {
