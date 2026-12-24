@@ -332,6 +332,7 @@ fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
     val sazumi_can_block = Build.VERSION.SDK_INT >= 33
     var sazumi_failed by remember { mutableStateOf(false) }
     var sazumi_tried by rememberSaveable { mutableStateOf(false) }
+    var sazumi_denied by rememberSaveable { mutableStateOf(false) }
     var sazumi_opened by rememberSaveable { mutableStateOf(false) }
     var sazumi_step by rememberSaveable {
         mutableStateOf(guideStep(sazumi_context.restrictedMode(), sazumi_context.fromFile(), false, false))
@@ -351,10 +352,17 @@ fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
         if (!sazumi_failed) sazumi_opened = true
     }
 
+    fun confirmDenied() {
+        sazumi_denied = true
+        sazumi_step = guideStep(sazumi_context.restrictedMode(), sazumi_context.fromFile(), true, sazumi_opened)
+    }
+
+    val sazumi_asking = sazumi_step == GuideStep.Try && sazumi_tried
+
     LifecycleResumeEffect(Unit) {
         val sazumi_mode = sazumi_context.restrictedMode()
         val sazumi_waited = sazumi_step == GuideStep.Allow && sazumi_opened
-        sazumi_step = guideStep(sazumi_mode, sazumi_context.fromFile(), sazumi_tried, sazumi_opened)
+        sazumi_step = guideStep(sazumi_mode, sazumi_context.fromFile(), sazumi_denied, sazumi_opened)
         if (sazumi_waited && sazumi_mode == AppOpsManager.MODE_ALLOWED) openSettings()
         if (sazumi_step != GuideStep.Enable) sazumi_blocked = true
         onPauseOrDispose { }
@@ -366,6 +374,7 @@ fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
         sazumi_button = {
             FilledButton(
                 when {
+                    sazumi_asking -> "Yes, access was denied"
                     sazumi_step == GuideStep.Allow && sazumi_opened -> "Open app list"
                     sazumi_step == GuideStep.Allow -> "Open Nekta in App management"
                     sazumi_tried -> "Open Accessibility"
@@ -373,7 +382,11 @@ fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
                 },
                 Modifier.fillMaxWidth()
             ) {
-                if (sazumi_step == GuideStep.Allow) openApps(!sazumi_opened) else openSettings()
+                when {
+                    sazumi_asking -> confirmDenied()
+                    sazumi_step == GuideStep.Allow -> openApps(!sazumi_opened)
+                    else -> openSettings()
+                }
             }
         }
     ) {
@@ -389,6 +402,7 @@ fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
         if (sazumi_blocked) {
             Text(
                 when {
+                    sazumi_asking -> "Did the message \"App was denied access\" appear?"
                     sazumi_step == GuideStep.Try -> "Android asks for one extra step on this phone."
                     sazumi_step == GuideStep.Enable -> "One step left. Turn on Nekta."
                     sazumi_opened -> "Not allowed yet. Choose Nekta in the app list this time."
@@ -402,7 +416,7 @@ fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
             Card(8.dp) {
                 GuideRow(
                     GuideStep.Try, sazumi_step, "Try to turn on Nekta",
-                    "Open Accessibility, choose Nekta and turn it on. Android says \"App was denied access\" (Aplikasi tidak diberi akses). Close the message and come back here."
+                    "Open Accessibility, choose Nekta and turn it on. Wait until Android says \"App was denied access\" (Aplikasi tidak diberi akses). The three dots for step 2 appear only after this message. Close it and come back here."
                 )
                 GuideRow(
                     GuideStep.Allow, sazumi_step, "Allow restricted settings",
@@ -420,6 +434,7 @@ fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
                 Step(2, "Turn it on and allow it. Come back here and Nekta starts by itself.")
             }
         }
+        if (sazumi_asking) OtherButton("Not yet, open Accessibility") { openSettings() }
         if (sazumi_step == GuideStep.Allow) {
             Text(
                 "No three dots? Go back once to the app list and choose Nekta there. Still missing? Try to turn on Nekta in Accessibility once more.",

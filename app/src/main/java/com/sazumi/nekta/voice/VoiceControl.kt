@@ -238,7 +238,8 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
                 SystemAction.Notifications -> global(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS, "Showing notifications")
                 SystemAction.QuickSettings -> global(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS, "Showing quick settings")
                 SystemAction.Lock -> global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN, "Locking the screen")
-                SystemAction.Screenshot -> global(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT, "Screenshot taken")
+                SystemAction.Screenshot ->
+                    reply(if (sazumi_service.takeScreenshot()) "Screenshot taken" else "Android did not allow this")
                 SystemAction.Power -> global(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG, "Showing the power menu")
                 SystemAction.Split -> global(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN, "Splitting the screen")
             }

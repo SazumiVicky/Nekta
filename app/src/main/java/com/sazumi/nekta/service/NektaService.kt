@@ -619,6 +619,19 @@ class NektaService : AccessibilityService() {
         }
     }
 
+    suspend fun takeScreenshot(): Boolean {
+        val sazumi_views = listOfNotNull(sazumi_root, sazumi_panel_view) + sazumi_blockers
+        sazumi_views.forEach { it.alpha = 0f }
+        try {
+            delay(250)
+            val sazumi_done = performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+            if (sazumi_done) delay(1200)
+            return sazumi_done
+        } finally {
+            sazumi_views.forEach { it.alpha = 1f }
+        }
+    }
+
     fun navigate(sazumi_action: Int) {
         vibrate(HapticFeedbackConstants.VIRTUAL_KEY)
         dropHold()
