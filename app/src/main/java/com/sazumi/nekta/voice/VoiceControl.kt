@@ -3,6 +3,7 @@ package com.sazumi.nekta.voice
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCharacteristics
@@ -11,6 +12,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -41,6 +43,9 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
     private var sazumi_changed = false
     private var sazumi_refresh: Job? = null
     private var sazumi_work: Job? = null
+    private var sazumi_settle: Job? = null
+    private var sazumi_apps = emptyList<Pair<String, ActivityInfo>>()
+    private var sazumi_apps_time = 0L
     private var sazumi_reader: TextToSpeech? = null
     private var sazumi_reader_ready = false
 
@@ -81,13 +86,25 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
             sazumi_activity ?: sazumi_service,
             sazumi_english,
             { sazumi_state.sazumi_level = it },
-            { sazumi_state.sazumi_heard = it },
+            ::partly,
             ::heard,
             ::failed
         ).also { it.start() }
+        sazumi_scope.launch { launchers() }
+    }
+
+    private fun partly(sazumi_text: String) {
+        sazumi_state.sazumi_heard = sazumi_text
+        sazumi_settle?.cancel()
+        if (!isQuick(parseCommand(sazumi_text))) return
+        sazumi_settle = sazumi_scope.launch {
+            delay(800)
+            sazumi_engine?.finish()
+        }
     }
 
     private fun silence() {
+        sazumi_settle?.cancel()
         sazumi_engine?.close()
         sazumi_engine = null
         sazumi_state.sazumi_listening = false
@@ -97,6 +114,7 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
     fun cancel() {
         if (!sazumi_state.sazumi_listening) return
         silence()
+        sazumi_screen?.finish()
         sazumi_screen = null
         sazumi_state.resetVoice()
         screenChanged()
@@ -146,7 +164,7 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
                 reply("I do not know this one. Say \"${if (sazumi_english) "Help" else "Bantuan"}\" for examples")
             }
             sazumi_commands.forEachIndexed { sazumi_index, sazumi_command ->
-                if (sazumi_index > 0) delay(1500)
+                if (sazumi_index > 0) delay(if (sazumi_commands[sazumi_index - 1] is Command.Type) 500 else 1500)
                 execute(sazumi_command)
             }
         }
@@ -189,7 +207,7 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
             is Command.Open -> openApp(sazumi_command.sazumi_name)
             is Command.Scroll -> {
                 repeat(sazumi_command.sazumi_times) { sazumi_index ->
-                    if (sazumi_index > 0) delay(700)
+                    if (sazumi_index > 0) delay(500)
                     sazumi_service.scrollScreen(sazumi_command.sazumi_direction)
                 }
                 reply("Scrolling ${sazumi_command.sazumi_direction.name.lowercase(Locale.ROOT)}")
@@ -253,10 +271,8 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
             }
             Command.ClearText -> type(null)
             Command.Paste -> field("Pasted") { it.performAction(AccessibilityNodeInfo.ACTION_PASTE) }
-            Command.Enter -> field("Pressed enter") {
-                Build.VERSION.SDK_INT >= 30 &&
-                    it.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
-            }
+            Command.Enter -> enter()
+            Command.Send -> send()
             Command.Time -> reply("It is ${DateFormat.getTimeFormat(sazumi_service).format(Date())}")
             Command.Help -> reply(
                 if (sazumi_english) "Try: Open WhatsApp, Show numbers, Tap four, Scroll down, Search recipes, Flashlight on"
@@ -277,11 +293,18 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
         reply("This phone could not open it")
     }
 
-    private suspend fun launchers() = withContext(Dispatchers.IO) {
-        val sazumi_manager = sazumi_service.packageManager
-        sazumi_manager
-            .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-            .map { it.loadLabel(sazumi_manager).toString() to it.activityInfo }
+    private suspend fun launchers(): List<Pair<String, ActivityInfo>> {
+        val sazumi_now = SystemClock.elapsedRealtime()
+        if (sazumi_apps.isNotEmpty() && sazumi_now - sazumi_apps_time < 60000) return sazumi_apps
+        val sazumi_found = withContext(Dispatchers.IO) {
+            val sazumi_manager = sazumi_service.packageManager
+            sazumi_manager
+                .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                .map { it.loadLabel(sazumi_manager).toString() to it.activityInfo }
+        }
+        sazumi_apps = sazumi_found
+        sazumi_apps_time = sazumi_now
+        return sazumi_found
     }
 
     private suspend fun openApp(sazumi_name: String) {
@@ -365,17 +388,47 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
         reply(sazumi_result)
     }
 
+    private suspend fun focusField() {
+        val sazumi_focused = withContext(Dispatchers.Default) {
+            sazumi_service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        }
+        if (sazumi_focused?.isEditable == true) return
+        val sazumi_field = read().filter { it.sazumi_node.isEditable }.singleOrNull() ?: return
+        if (sazumi_field.sazumi_node.performAction(AccessibilityNodeInfo.ACTION_CLICK) ||
+            sazumi_field.sazumi_node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        ) {
+            delay(500)
+        }
+    }
+
+    private fun insert(sazumi_field: AccessibilityNodeInfo, sazumi_text: String): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return false
+        val sazumi_method = sazumi_service.inputMethod ?: return false
+        if (!sazumi_method.currentInputStarted) return false
+        if (sazumi_method.currentInputEditorInfo?.packageName != sazumi_field.packageName?.toString()) return false
+        val sazumi_connection = sazumi_method.currentInputConnection ?: return false
+        val sazumi_around = sazumi_connection.getSurroundingText(1, 0, 0)
+        val sazumi_last = sazumi_around?.let { it.text.getOrNull(it.selectionStart - 1) }
+        val sazumi_gap = if (sazumi_last == null || sazumi_last.isWhitespace()) "" else " "
+        sazumi_connection.commitText(sazumi_gap + sazumi_text, 1, null)
+        return true
+    }
+
     private suspend fun type(sazumi_text: String?) {
+        focusField()
         val sazumi_result = withContext(Dispatchers.Default) {
             val sazumi_field = sazumi_service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             when {
                 sazumi_field == null || !sazumi_field.isEditable -> "Press a text field first"
                 sazumi_field.isPassword -> "Nekta does not use password fields"
+                sazumi_text != null && insert(sazumi_field, sazumi_text) -> "Text added"
                 else -> {
-                    val sazumi_old = if (Build.VERSION.SDK_INT >= 26 && !sazumi_field.isShowingHintText) {
-                        sazumi_field.text?.toString().orEmpty()
+                    val sazumi_old = if (Build.VERSION.SDK_INT >= 26) {
+                        typedText(
+                            sazumi_field.text?.toString(), sazumi_field.hintText?.toString(), sazumi_field.isShowingHintText
+                        )
                     } else {
-                        ""
+                        typedText(sazumi_field.text?.toString(), null, false)
                     }
                     val sazumi_new = when {
                         sazumi_text == null -> ""
@@ -395,6 +448,17 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
             }
         }
         reply(sazumi_result)
+    }
+
+    private suspend fun enter() = field("Pressed enter") {
+        Build.VERSION.SDK_INT >= 30 && it.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+    }
+
+    private suspend fun send() {
+        val sazumi_button = read().firstOrNull { sazumi_item ->
+            sazumi_item.sazumi_parts.any { cleanText(it) in setOf("kirim", "send") }
+        }
+        if (sazumi_button == null) enter() else press(sazumi_button, "\"Send\"", false)
     }
 
     private fun changeVolume(sazumi_up: Boolean) {
@@ -499,7 +563,7 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
         sazumi_refresh = sazumi_scope.launch {
             while (sazumi_changed && !busy()) {
                 sazumi_changed = false
-                delay(250)
+                delay(150)
                 loadNumbers(false)
             }
         }

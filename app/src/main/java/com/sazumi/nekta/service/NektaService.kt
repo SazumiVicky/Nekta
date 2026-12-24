@@ -267,7 +267,7 @@ class NektaService : AccessibilityService() {
         sazumi_change?.cancel()
         sazumi_state.sazumi_open = false
         sazumi_change = sazumi_scope.launch {
-            delay(if (motionOn()) 180 else 0)
+            delay(if (motionOn()) 120 else 0)
             removeWindows()
         }
     }
@@ -318,7 +318,7 @@ class NektaService : AccessibilityService() {
         sazumi_change = sazumi_scope.launch {
             if (sazumi_state.sazumi_open) {
                 sazumi_state.sazumi_open = false
-                delay(if (motionOn()) 180 else 0)
+                delay(if (motionOn()) 120 else 0)
             }
             val sazumi_view = sazumi_panel_view ?: return@launch
             if (sazumi_mode != PanelMode.Voice && sazumi_mode != PanelMode.Bar) {

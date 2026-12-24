@@ -8,7 +8,9 @@ import com.sazumi.nekta.voice.bestApp
 import com.sazumi.nekta.voice.matchText
 import com.sazumi.nekta.voice.parseCommand
 import com.sazumi.nekta.voice.parseCommands
+import com.sazumi.nekta.voice.isQuick
 import com.sazumi.nekta.voice.parseNumber
+import com.sazumi.nekta.voice.typedText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -89,6 +91,21 @@ class CommandsTest {
         assertEquals(Command.System(SystemAction.Screenshot), parseCommand("ambil screenshot"))
         assertEquals(Command.MovePanel, parseCommand("geser panel"))
         assertEquals(Command.Open("pengaturan"), parseCommand("buka pengaturan"))
+    }
+
+    @Test
+    fun typedMessages() {
+        listOf("ketik pesan halo semua", "Tolong ketikkan pesan teks: halo semua", "type message halo semua", "tulis halo semua")
+            .forEach { assertEquals(it, Command.Type("halo semua"), parseCommand(it)) }
+        assertEquals(Command.Type("pesan makanan"), parseCommand("ketik kata pesan makanan"))
+        assertNull(parseCommand("ketik pesan"))
+        assertEquals(listOf(Command.Type("halo lalu pergi"), Command.Send), parseCommands("ketik pesan halo lalu pergi lalu kirim"))
+        assertEquals("", typedText("Ketik pesan", null, false))
+        assertEquals("", typedText("Nama", "Nama", false))
+        assertEquals("", typedText("Nama", null, true))
+        assertEquals("halo", typedText("halo", "Ketik pesan", false))
+        assertEquals(true, isQuick(parseCommand("kembali")))
+        assertEquals(false, isQuick(parseCommand("ketik halo")))
     }
 
     @Test

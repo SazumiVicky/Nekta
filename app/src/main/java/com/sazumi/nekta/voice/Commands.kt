@@ -38,6 +38,7 @@ sealed class Command {
     data object ClearText : Command()
     data object Paste : Command()
     data object Enter : Command()
+    data object Send : Command()
     data object Time : Command()
     data object Help : Command()
     data object Stop : Command()
@@ -88,6 +89,7 @@ private val sazumi_phrases: Map<String, Command> = buildMap {
     add(Command.Touchpad, "touchpad", "buka touchpad", "tampilkan touchpad", "show touchpad")
     add(Command.ClearText, "hapus teks", "hapus tulisan", "hapus semua teks", "kosongkan teks", "clear text", "delete text")
     add(Command.Paste, "tempel", "tempelkan", "paste")
+    add(Command.Send, "kirim", "kirimkan", "kirim pesan", "send", "send it", "send message")
     add(Command.Enter, "enter", "tekan enter", "press enter")
     add(
         Command.Volume(true), "naikkan suara", "besarkan suara", "keraskan suara", "naikkan volume", "besarkan volume",
@@ -178,6 +180,12 @@ private val sazumi_starts = setOf(
     "bisa", "please", "can", "could", "you", "i", "want", "to"
 )
 private val sazumi_ends = setOf("dong", "ya", "yah", "deh", "sih", "sekarang", "saja", "aja", "please", "now")
+private val sazumi_text_names = setOf("pesan", "teks", "tulisan", "kalimat", "message", "text")
+private val sazumi_field_hints = setOf(
+    "ketik pesan", "tulis pesan", "kirim pesan", "pesan", "pesan teks", "ketik di sini", "tulis komentar",
+    "tambahkan komentar", "cari", "telusuri", "type a message", "type message", "message", "text message",
+    "send message", "write a message", "add a comment", "search"
+)
 private val sazumi_verbs = setOf("buka", "tekan", "klik", "tahan", "cari", "telepon", "tulis")
 private val sazumi_number_words = setOf("nomor", "nomer", "angka", "number")
 private val sazumi_scroll_extras = setOf("ke", "layar", "halaman", "sedikit", "dikit", "lagi", "to", "the", "page", "screen")
@@ -195,11 +203,31 @@ private fun phrase(sazumi_words: List<String>): Command? {
     return sazumi_phrases[(listOf(sazumi_first) + sazumi_plain.drop(1)).joinToString(" ")]
 }
 
+fun typedText(sazumi_text: String?, sazumi_hint: String?, sazumi_hint_shown: Boolean): String = when {
+    sazumi_text == null || sazumi_hint_shown || sazumi_text == sazumi_hint -> ""
+    cleanText(sazumi_text) in sazumi_field_hints -> ""
+    else -> sazumi_text
+}
+
+fun isQuick(sazumi_command: Command?) = when (sazumi_command) {
+    null, is Command.Open, is Command.Type, is Command.Search, is Command.Dial,
+    is Command.ClickText, is Command.HoldText -> false
+    else -> true
+}
+
 fun parseCommands(sazumi_text: String): List<Command> {
     val sazumi_parts = sazumi_text.trim().split(sazumi_joiners)
     if (sazumi_parts.size > 1 && parseCommand(sazumi_parts.first()) !is Command.Type) {
         val sazumi_all = sazumi_parts.mapNotNull { parseCommand(it) }
         if (sazumi_all.size == sazumi_parts.size) return sazumi_all
+    }
+    if (sazumi_parts.size > 1) {
+        val sazumi_last = parseCommand(sazumi_parts.last())
+        val sazumi_start = sazumi_joiners.findAll(sazumi_text.trim()).last().range.first
+        val sazumi_typed = parseCommand(sazumi_text.trim().substring(0, sazumi_start))
+        if (sazumi_typed is Command.Type && (sazumi_last == Command.Send || sazumi_last == Command.Enter)) {
+            return listOfNotNull(sazumi_typed, sazumi_last)
+        }
     }
     return listOfNotNull(parseCommand(sazumi_text))
 }
@@ -214,7 +242,10 @@ fun parseCommand(sazumi_text: String): Command? {
     if (sazumi_verb == "tulis") {
         val sazumi_typed = sazumi_text.trim().split(sazumi_spaces)
             .dropWhile { cleanText(it).let { sazumi_word -> sazumi_word.isEmpty() || sazumi_word in sazumi_starts } }
-            .drop(1).joinToString(" ")
+            .drop(1)
+            .dropWhile { cleanText(it).let { sazumi_word -> sazumi_word.isEmpty() || sazumi_word in sazumi_text_names } }
+            .let { if (cleanText(it.firstOrNull().orEmpty()) in setOf("kata", "word") && it.size > 1) it.drop(1) else it }
+            .joinToString(" ")
         return if (sazumi_typed.isBlank()) null else Command.Type(sazumi_typed)
     }
     val sazumi_least = if (sazumi_verb in sazumi_verbs) 2 else 1

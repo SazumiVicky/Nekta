@@ -84,7 +84,7 @@ fun PanelContent(sazumi_service: NektaService) {
     LaunchedEffect(sazumi_open) {
         sazumi_shown.animateTo(
             if (sazumi_open) 1f else 0f,
-            tween(if (sazumi_open) 280 else 180, easing = sazumi_ease)
+            tween(if (sazumi_open) 200 else 120, easing = sazumi_ease)
         )
     }
     Box(

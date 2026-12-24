@@ -15,7 +15,7 @@ Android 7.0 or newer.
 3. Press **Use this map**, then **Start Nekta**.
 4. Follow the guide to turn on the Accessibility permission.
 
-Android 13 and newer can block this permission for apps from outside the Play Store with the message "App was denied access" or "Restricted setting". Nekta shows which step is next: try to turn it on once so Android shows the message, open **Settings > Apps > App management > Nekta**, press the three dots (or scroll to the bottom), choose **Allow restricted settings** and turn on Nekta again. The option appears only after the first try. Some phones hide it when App info is opened by holding the app icon.
+Android 13 and newer can block this permission for apps from outside the Play Store with the message "App was denied access" or "Restricted setting". Nekta shows which step is next: try to turn it on once so Android shows the message, open **Settings > Apps > App management > Nekta** yourself, press the three dots (or scroll to the bottom), choose **Allow restricted settings** and turn on Nekta again. The option appears only after the first try. Some phones hide it when another app or the app icon opens the page.
 
 If a button sits in the broken part, turn the phone or connect a mouse with an OTG cable.
 
@@ -49,7 +49,9 @@ Press **Speak** first. Choose the language in Settings.
 | Klik Rina | Click Rina |
 | Tahan nomor 4, Tahan Rina | Hold number 4, Hold Rina |
 | Pindahkan panel, Touchpad | Move panel, Touchpad |
-| Tulis halo, Hapus teks, Tempel, Enter | Type hello, Clear text, Paste, Enter |
+| Tulis halo, Ketik pesan halo | Type hello, Type message hello |
+| Ketik halo lalu kirim | Type hello then send |
+| Hapus teks, Tempel, Enter, Kirim | Clear text, Paste, Enter, Send |
 | Cari resep nasi goreng, Cari lagu di YouTube | Search fried rice recipe, Search songs on YouTube |
 | Telepon 0812 3456 | Call 0812 3456 |
 | Naikkan suara, Turunkan suara, Matikan suara | Volume up, Volume down, Mute |
@@ -61,7 +63,7 @@ Press **Speak** first. Choose the language in Settings.
 | Jam berapa, Bantuan | What time is it, Help |
 | Berhenti | Stop |
 
-Join commands with "lalu" or "then", for example "Buka WhatsApp lalu tampilkan nomor". Speech recognition can mishear a word, so check important actions.
+Join commands with "lalu" or "then", for example "Buka WhatsApp lalu tampilkan nomor". To type the word "pesan" itself, say "Ketik kata pesan". Speech recognition can mishear a word, so check important actions.
 
 ## Permissions
 

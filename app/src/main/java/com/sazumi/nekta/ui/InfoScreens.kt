@@ -325,17 +325,19 @@ fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
     var sazumi_blocked by rememberSaveable { mutableStateOf(sazumi_step != GuideStep.Enable) }
 
     fun openSettings() {
-        sazumi_failed = !sazumi_context.open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        sazumi_failed = !sazumi_context.open(
+            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        )
         if (!sazumi_failed) sazumi_tried = true
     }
 
-    fun openApps() {
-        sazumi_failed = !sazumi_context.open(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS))
-        if (!sazumi_failed) sazumi_opened = true
-    }
-
     fun openPhoneSettings() {
-        sazumi_failed = !sazumi_context.open(Intent(Settings.ACTION_SETTINGS))
+        val sazumi_main = sazumi_context.packageManager.getLaunchIntentForPackage("com.android.settings")
+            ?: Intent(Settings.ACTION_SETTINGS)
+        sazumi_failed = !sazumi_context.open(
+            sazumi_main.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        )
         if (!sazumi_failed) sazumi_opened = true
     }
 
@@ -354,13 +356,13 @@ fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
         sazumi_button = {
             FilledButton(
                 when {
-                    sazumi_step == GuideStep.Allow -> "Open app management"
+                    sazumi_step == GuideStep.Allow -> "Open phone settings"
                     sazumi_tried -> "Open Accessibility"
                     else -> "I agree, open Accessibility"
                 },
                 Modifier.fillMaxWidth()
             ) {
-                if (sazumi_step == GuideStep.Allow) openApps() else openSettings()
+                if (sazumi_step == GuideStep.Allow) openPhoneSettings() else openSettings()
             }
         }
     ) {
@@ -379,7 +381,7 @@ fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
                     sazumi_step == GuideStep.Try -> "Android asks for one extra step on this phone."
                     sazumi_step == GuideStep.Enable -> "One step left. Turn on Nekta."
                     sazumi_opened -> "Not allowed yet. Try step 2 again."
-                    else -> "Now allow Nekta in app management."
+                    else -> "Now allow Nekta in your phone settings."
                 },
                 style = bodyStyle(17, FontWeight.SemiBold),
                 modifier = Modifier
@@ -393,7 +395,7 @@ fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
                 )
                 GuideRow(
                     GuideStep.Allow, sazumi_step, "Allow restricted settings",
-                    "Choose Nekta in the app list. Press the three dots in the top corner or scroll to the bottom, choose \"Allow restricted settings\" (Izinkan setelan terbatas) and confirm with your PIN. Come back here and Nekta checks it for you."
+                    "In Settings, open Apps (Aplikasi), then App management (Manajemen aplikasi), then Nekta. Press the three dots in the top corner or scroll to the bottom, choose \"Allow restricted settings\" (Izinkan setelan terbatas) and confirm with your PIN. Come back here and Nekta checks it for you."
                 )
                 GuideRow(
                     GuideStep.Enable, sazumi_step, "Turn on Nekta in Accessibility",
@@ -409,22 +411,21 @@ fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
         }
         if (sazumi_step == GuideStep.Allow) {
             Text(
-                "No app list? Open Settings, then Apps, App management (Manajemen aplikasi), Nekta. Do not open it by holding the Nekta icon, some phones hide the option there. Still missing? Try to turn on Nekta once more.",
+                "Go there step by step. Some phones hide the three dots when another app or the Nekta icon opens the page. Still missing? Try to turn on Nekta once more.",
+                style = bodyStyle(15),
+                color = sazumi_muted,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            OtherButton("Open Accessibility") { openSettings() }
+        }
+        if (sazumi_can_block && sazumi_step == GuideStep.Enable && sazumi_tried) {
+            Text(
+                "Did Android deny access? Allow restricted settings (Izinkan setelan terbatas) in Settings, Apps, App management, Nekta first.",
                 style = bodyStyle(15),
                 color = sazumi_muted,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
             OtherButton("Open phone settings") { openPhoneSettings() }
-            OtherButton("Open Accessibility") { openSettings() }
-        }
-        if (sazumi_can_block && sazumi_step == GuideStep.Enable && sazumi_tried) {
-            Text(
-                "Did Android deny access? Allow restricted settings (Izinkan setelan terbatas) in app management first.",
-                style = bodyStyle(15),
-                color = sazumi_muted,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
-            OtherButton("Open app management") { openApps() }
         }
         if (sazumi_tried) PermissionCard()
         SectionTitle("If a button is in the broken part")

@@ -63,7 +63,7 @@ class Gestures(
 
     fun swipe(sazumi_x: Float, sazumi_y: Float, sazumi_to_x: Float, sazumi_to_y: Float) = sazumi_before {
         val sazumi_path = line(sazumi_x, sazumi_y, sazumi_to_x, sazumi_to_y)
-        send(GestureDescription.StrokeDescription(sazumi_path, 0, 320), 0, sazumi_after)
+        send(GestureDescription.StrokeDescription(sazumi_path, 0, 260), 0, sazumi_after)
     }
 
     fun drag(sazumi_x: Float, sazumi_y: Float, sazumi_to_x: Float, sazumi_to_y: Float) = sazumi_before {
