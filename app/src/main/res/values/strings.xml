@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nekta</string>
+    <string name="service_summary">Use your phone when part of the screen is broken</string>
+    <string name="service_description">Nekta uses this permission to move the paw cursor, press for you and find buttons on the screen. It reads the screen only when a voice command needs it. Nothing is saved or sent.</string>
+</resources>

@@ -1,0 +1,89 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    env:
+      SAZUMI_KEYSTORE_BASE64: ${{ secrets.SAZUMI_KEYSTORE_BASE64 }}
+      SAZUMI_KEYSTORE_PASSWORD: ${{ secrets.SAZUMI_KEYSTORE_PASSWORD }}
+      SAZUMI_KEY_ALIAS: ${{ secrets.SAZUMI_KEY_ALIAS }}
+      SAZUMI_KEY_PASSWORD: ${{ secrets.SAZUMI_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: 9.9.4
+          cache-provider: basic
+
+      - name: Download fonts
+        run: |
+          sazumi_fonts=app/src/main/res/font
+          sazumi_source=https://raw.githubusercontent.com/google/fonts/main/ofl
+          mkdir -p "$sazumi_fonts"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bricolage.ttf" \
+            "$sazumi_source/bricolagegrotesque/BricolageGrotesque%5Bopsz%2Cwdth%2Cwght%5D.ttf"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/instrument.ttf" \
+            "$sazumi_source/instrumentsans/InstrumentSans%5Bwdth%2Cwght%5D.ttf"
+          pipx install fonttools
+          fonttools varLib.instancer "$RUNNER_TEMP/bricolage.ttf" opsz=14 wdth=100 wght=700 -o "$sazumi_fonts/bricolage_bold.ttf"
+          fonttools varLib.instancer "$RUNNER_TEMP/instrument.ttf" wdth=100 wght=400 -o "$sazumi_fonts/instrument_regular.ttf"
+          fonttools varLib.instancer "$RUNNER_TEMP/instrument.ttf" wdth=100 wght=500 -o "$sazumi_fonts/instrument_medium.ttf"
+          fonttools varLib.instancer "$RUNNER_TEMP/instrument.ttf" wdth=100 wght=600 -o "$sazumi_fonts/instrument_semibold.ttf"
+
+      - name: Run unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Build APK
+        run: |
+          if [ -n "$SAZUMI_KEYSTORE_BASE64" ] && [ -n "$SAZUMI_KEYSTORE_PASSWORD" ] && [ -n "$SAZUMI_KEY_ALIAS" ] && [ -n "$SAZUMI_KEY_PASSWORD" ]; then
+            export SAZUMI_KEYSTORE_FILE="$RUNNER_TEMP/nekta.jks"
+            printf '%s' "$SAZUMI_KEYSTORE_BASE64" | base64 -di > "$SAZUMI_KEYSTORE_FILE"
+          else
+            echo "::warning::Signing Secrets are not complete. This APK uses a temporary debug key, so the next update must be installed after removing the app."
+          fi
+          gradle :app:assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk nekta.apk
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/nekta.jks"
+
+      - name: Check APK
+        run: |
+          sazumi_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          sazumi_permissions=$("$sazumi_tools/aapt2" dump permissions nekta.apk)
+          echo "$sazumi_permissions"
+          if echo "$sazumi_permissions" | grep -q "android.permission.INTERNET"; then
+            echo "::error::The final manifest has the INTERNET permission."
+            exit 1
+          fi
+          sazumi_size=$(stat -c %s nekta.apk)
+          echo "APK size is $sazumi_size bytes"
+          if [ "$sazumi_size" -gt 8388608 ]; then
+            echo "::warning::The APK is larger than 8 MB."
+          fi
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sazumi_version=$(sed -n 's/^sazumi_version=//p' gradle.properties | tr -d '\r')
+          gh release create "v$sazumi_version-build.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" nekta.apk \
+            --target "$GITHUB_SHA" \
+            --title "Nekta $sazumi_version ($GITHUB_RUN_NUMBER)" \
+            --notes "Download nekta.apk below and install it on Android 7.0 or newer." \
+            --latest

@@ -1,0 +1,105 @@
+package com.sazumi.nekta
+
+import com.sazumi.nekta.voice.Command
+import com.sazumi.nekta.voice.Direction
+import com.sazumi.nekta.voice.bestApp
+import com.sazumi.nekta.voice.matchText
+import com.sazumi.nekta.voice.parseCommand
+import com.sazumi.nekta.voice.parseNumber
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class CommandsTest {
+    private val sazumi_apps = listOf("WhatsApp Business", "WhatsApp", "YouTube", "Google Chrome", "Instagram", "Kamera")
+
+    @Test
+    fun indonesianCommands() {
+        assertEquals(Command.Open("whatsapp"), parseCommand("Buka WhatsApp"))
+        assertEquals(Command.Open("kamera"), parseCommand("buka aplikasi kamera"))
+        assertEquals(Command.Back, parseCommand("Kembali."))
+        assertEquals(Command.Home, parseCommand("BERANDA"))
+        assertEquals(Command.Recent, parseCommand("Aplikasi terakhir"))
+        assertEquals(Command.Scroll(Direction.Up), parseCommand("Geser ke atas"))
+        assertEquals(Command.Scroll(Direction.Down), parseCommand("geser ke bawah!"))
+        assertEquals(Command.Scroll(Direction.Left), parseCommand("geser kiri"))
+        assertEquals(Command.Scroll(Direction.Right), parseCommand("Geser ke kanan"))
+        assertEquals(Command.ShowNumbers, parseCommand("Tampilkan nomor"))
+        assertEquals(Command.HideNumbers, parseCommand("Sembunyikan nomor"))
+        assertEquals(Command.TapNumber(4), parseCommand("Tekan empat"))
+        assertEquals(Command.TapNumber(12), parseCommand("tekan nomor 12"))
+        assertEquals(Command.ClickText("rina"), parseCommand("Klik Rina"))
+        assertEquals(Command.Type("Halo, apa kabar?"), parseCommand("Tulis Halo, apa kabar?"))
+        assertEquals(Command.ClearText, parseCommand("hapus teks"))
+        assertEquals(Command.Volume(true), parseCommand("Naikkan suara"))
+        assertEquals(Command.Volume(false), parseCommand("Turunkan suara"))
+        assertEquals(Command.Stop, parseCommand("Berhenti"))
+    }
+
+    @Test
+    fun englishCommands() {
+        assertEquals(Command.Open("youtube"), parseCommand("Open YouTube"))
+        assertEquals(Command.Back, parseCommand("Back"))
+        assertEquals(Command.Home, parseCommand("home"))
+        assertEquals(Command.Recent, parseCommand("Recent"))
+        assertEquals(Command.Scroll(Direction.Up), parseCommand("Scroll up"))
+        assertEquals(Command.Scroll(Direction.Down), parseCommand("scroll down"))
+        assertEquals(Command.ShowNumbers, parseCommand("Show numbers"))
+        assertEquals(Command.HideNumbers, parseCommand("Hide numbers"))
+        assertEquals(Command.TapNumber(21), parseCommand("Tap twenty-one"))
+        assertEquals(Command.ClickText("send"), parseCommand("Click send"))
+        assertEquals(Command.Type("See you at 3"), parseCommand("Type See you at 3"))
+        assertEquals(Command.ClearText, parseCommand("Clear text"))
+        assertEquals(Command.Volume(true), parseCommand("volume up"))
+        assertEquals(Command.Volume(false), parseCommand("Volume down"))
+        assertEquals(Command.Stop, parseCommand("stop"))
+    }
+
+    @Test
+    fun unknownCommands() {
+        assertNull(parseCommand(""))
+        assertNull(parseCommand("tulis"))
+        assertNull(parseCommand("buka"))
+        assertNull(parseCommand("geser ke mana"))
+        assertNull(parseCommand("cuaca hari ini"))
+    }
+
+    @Test
+    fun numbersInWords() {
+        val sazumi_cases = mapOf(
+            "tujuh" to 7, "sepuluh" to 10, "sebelas" to 11, "dua belas" to 12, "dua puluh" to 20,
+            "dua puluh satu" to 21, "sembilan puluh sembilan" to 99, "seratus dua belas" to 112,
+            "dua ratus tiga puluh" to 230, "nine" to 9, "thirteen" to 13, "forty two" to 42,
+            "one hundred and five" to 105, "36" to 36
+        )
+        sazumi_cases.forEach { (sazumi_text, sazumi_number) ->
+            assertEquals(sazumi_text, sazumi_number, parseNumber(sazumi_text.split(" ")))
+        }
+        listOf("satu dua", "belas", "puluh satu", "rina", "twenty eleven").forEach {
+            assertNull(it, parseNumber(it.split(" ")))
+        }
+    }
+
+    @Test
+    fun similarApps() {
+        assertEquals(1, bestApp("whatsapp", sazumi_apps))
+        assertEquals(1, bestApp("watsap", sazumi_apps))
+        assertEquals(0, bestApp("whatsapp business", sazumi_apps))
+        assertEquals(2, bestApp("you tube", sazumi_apps))
+        assertEquals(2, bestApp("yutub", sazumi_apps))
+        assertEquals(3, bestApp("chrome", sazumi_apps))
+        assertNull(bestApp("telegram", sazumi_apps))
+        assertNull(bestApp("kalkulator", sazumi_apps))
+        assertNull(bestApp("chrome", emptyList()))
+    }
+
+    @Test
+    fun textMatching() {
+        val sazumi_labels = listOf(listOf("Rina", "The photos came out great"), listOf("Send"), listOf("Send later"))
+        assertEquals(listOf(0), matchText("rina", sazumi_labels))
+        assertEquals(listOf(1), matchText("send", sazumi_labels))
+        assertEquals(listOf(0), matchText("photos", sazumi_labels))
+        assertEquals(emptyList<Int>(), matchText("rin", sazumi_labels))
+        assertEquals(emptyList<Int>(), matchText("delete", sazumi_labels))
+    }
+}

@@ -1,0 +1,8 @@
+.gradle/
+.idea/
+.kotlin/
+build/
+local.properties
+*.jks
+*.apk
+app/src/main/res/font/*.ttf
