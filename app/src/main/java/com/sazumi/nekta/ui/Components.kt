@@ -93,6 +93,7 @@ object NektaIcons {
         false
     )
     val sazumi_down = LineIcon("M5 9l7 7 7 -7", 2.2f)
+    val sazumi_check = LineIcon("M5 12.5l5 5L19 7.5", 2.6f)
     val sazumi_up = LineIcon("M5 15l7 -7 7 7", 2.2f)
 }
 

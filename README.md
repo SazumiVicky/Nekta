@@ -2,7 +2,7 @@
 
 Use your phone when part of the screen is broken.
 
-Nekta turns the part of the screen that still works into a touchpad. Slide your finger there, a paw cursor moves over the whole screen, and Nekta presses for you. It also listens to voice commands. It needs no root, account or internet access.
+Nekta turns the part of the screen that still works into a touchpad. Slide your finger there, a cursor moves over the whole screen, and Nekta presses for you. It also listens to voice commands. It needs no root, account or internet access.
 
 [**Download nekta.apk**](https://github.com/SazumiVicky/Nekta/releases/latest/download/nekta.apk)
 
@@ -15,7 +15,7 @@ Android 7.0 or newer.
 3. Press **Use this map**, then **Start Nekta**.
 4. Follow the guide to turn on the Accessibility permission.
 
-Android 13 and newer can block this permission for apps from outside the Play Store with the message "App was denied access" or "Restricted setting". Try to turn it on once so Android shows the message, then open **App info**, press the three dots, choose **Allow restricted settings** and turn on Nekta again. The three dots option appears only after the first try.
+Android 13 and newer can block this permission for apps from outside the Play Store with the message "App was denied access" or "Restricted setting". Nekta shows which step is next: try to turn it on once so Android shows the message, open **App info**, press the three dots (or scroll to the bottom), choose **Allow restricted settings** and turn on Nekta again. The option appears only after the first try.
 
 If a button sits in the broken part, turn the phone or connect a mouse with an OTG cable.
 
@@ -23,11 +23,14 @@ If a button sits in the broken part, turn the phone or connect a mouse with an O
 
 | Action | Result |
 |---|---|
-| Slide | Move the paw |
-| Quick tap or **Tap** | Press at the paw |
+| Slide | Move the cursor |
+| Quick tap or **Tap** | Press at the cursor |
 | **Hold** | Long press. Then slide and tap the pad to drag, or press **Tap** for a normal press |
-| Two fingers or the right strip | Scroll when you lift your finger |
-| Push the paw against the panel | Move the panel to another working part |
+| Slide on the right bar | Scroll up or down when you lift your finger |
+| Slide on the bottom bar | Scroll left or right when you lift your finger |
+| Tap an arrow on a bar | Scroll one step that way |
+| Two fingers | Scroll in any direction |
+| Push the cursor against the panel | Move the panel to another working part |
 | Down arrow | Hide the panel. Press and hold it to stop Nekta |
 
 ## Voice commands
@@ -49,7 +52,7 @@ Press **Speak** first. Choose the language in Settings.
 
 ## Permissions
 
-- **Accessibility** moves the paw, presses for you and finds buttons. Nekta reads the screen only when a voice command needs it, and keeps watching only while numbers are shown.
+- **Accessibility** moves the cursor, presses for you and finds buttons. Nekta reads the screen only when a voice command needs it, and keeps watching only while numbers are shown.
 - **Microphone** is on only after you press Speak. Your phone's speech service turns the sound into text and may use the internet under its own privacy policy.
 
 Nekta stores only its settings and the screen map. It has no internet permission, and it does not read or fill password fields.

@@ -269,7 +269,7 @@ class NektaService : AccessibilityService() {
         sazumi_displays.unregisterDisplayListener(sazumi_display_listener)
         unregisterReceiver(sazumi_screen_receiver)
         clearBlockers()
-        sazumi_cursor?.rest()
+        sazumi_cursor?.release()
         sazumi_root?.let { sazumi_windows.removeViewImmediate(it) }
         sazumi_windows.removeViewImmediate(sazumi_view)
         sazumi_view.disposeComposition()
@@ -390,7 +390,7 @@ class NektaService : AccessibilityService() {
     private fun replaceCursor() {
         val sazumi_layer = sazumi_root ?: return
         sazumi_cursor?.let {
-            it.rest()
+            it.release()
             sazumi_layer.removeView(it)
         }
         val sazumi_new = CursorView(this, listOf(0.75f, 1f, 1.4f)[sazumi_settings.sazumi_cursor])
@@ -452,7 +452,6 @@ class NektaService : AccessibilityService() {
         sazumi_x = sazumi_new_x
         sazumi_y = sazumi_new_y
         placeCursor()
-        sazumi_cursor?.lean(sazumi_dx / sazumi_density / sazumi_ms)
         sazumi_held?.let {
             sazumi_state.sazumi_hint =
                 if (heldFar(it)) "Tap here to drop, or press Tap" else "Slide to drag, or press Tap"

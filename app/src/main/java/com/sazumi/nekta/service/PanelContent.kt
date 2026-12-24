@@ -1,6 +1,7 @@
 package com.sazumi.nekta.service
 
 import android.accessibilityservice.AccessibilityService
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -8,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -28,7 +31,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -45,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import com.sazumi.nekta.data.PadSide
 import com.sazumi.nekta.data.Placement
 import com.sazumi.nekta.ui.FilledButton
@@ -65,6 +73,7 @@ import com.sazumi.nekta.ui.sazumi_sky
 import com.sazumi.nekta.ui.sazumi_track
 import com.sazumi.nekta.ui.titleStyle
 import com.sazumi.nekta.voice.Command
+import com.sazumi.nekta.voice.Direction
 import com.sazumi.nekta.voice.parseCommand
 import kotlin.math.max
 
@@ -287,82 +296,157 @@ private fun HideButton(sazumi_service: NektaService, sazumi_modifier: Modifier) 
     }
 }
 
+private enum class ScrollBar { None, Side, Bottom }
+
 @Composable
 private fun Pad(sazumi_service: NektaService, sazumi_place: Placement, sazumi_radius: Dp, sazumi_modifier: Modifier) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = sazumi_modifier
-            .background(sazumi_panel, RoundedCornerShape(sazumi_radius))
-            .systemGestureExclusion()
-            .semantics { contentDescription = "Touchpad" }
-            .pointerInput(sazumi_place) {
-                val sazumi_strip = size.width - 40.dp.toPx()
-                val sazumi_slop = 5.dp.toPx()
-                awaitEachGesture {
-                    val sazumi_down = awaitFirstDown()
-                    sazumi_down.consume()
-                    var sazumi_scrolling = sazumi_down.position.x > sazumi_strip
-                    var sazumi_scroll = Offset.Zero
-                    var sazumi_moved = 0f
-                    var sazumi_moving = false
-                    var sazumi_end = sazumi_down.uptimeMillis
-                    while (true) {
-                        val sazumi_event = awaitPointerEvent()
-                        val sazumi_fingers = sazumi_event.changes.filter { it.pressed && it.previousPressed }
-                        sazumi_event.changes.forEach { sazumi_end = max(sazumi_end, it.uptimeMillis) }
-                        if (sazumi_event.changes.count { it.pressed } > 1) sazumi_scrolling = true
-                        if (sazumi_fingers.isNotEmpty()) {
-                            var sazumi_step = Offset.Zero
-                            sazumi_fingers.forEach { sazumi_step += it.positionChange() }
-                            sazumi_step /= sazumi_fingers.size.toFloat()
-                            sazumi_moved += sazumi_step.getDistance()
-                            if (sazumi_scrolling) {
-                                sazumi_scroll += sazumi_step
-                            } else {
-                                if (sazumi_moved > sazumi_slop || sazumi_end - sazumi_down.uptimeMillis > 250) {
-                                    sazumi_moving = true
-                                }
-                                if (sazumi_moving && sazumi_step != Offset.Zero) {
-                                    val sazumi_finger = sazumi_fingers.first()
-                                    sazumi_service.moveCursor(
-                                        sazumi_step.x,
-                                        sazumi_step.y,
-                                        sazumi_finger.uptimeMillis - sazumi_finger.previousUptimeMillis
-                                    )
+    var sazumi_active by remember { mutableStateOf(ScrollBar.None) }
+    var sazumi_shift by remember { mutableFloatStateOf(0f) }
+    BoxWithConstraints(sazumi_modifier) {
+        val sazumi_bar = min(40.dp, min(maxWidth, maxHeight) * 0.22f)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .systemGestureExclusion()
+                .pointerInput(sazumi_place, sazumi_bar) {
+                    val sazumi_strip = (sazumi_bar + 3.dp).toPx()
+                    val sazumi_slop = 5.dp.toPx()
+                    sazumi_active = ScrollBar.None
+                    sazumi_shift = 0f
+                    awaitEachGesture {
+                        val sazumi_down = awaitFirstDown()
+                        sazumi_down.consume()
+                        val sazumi_start = sazumi_down.position
+                        val sazumi_picked = when {
+                            sazumi_start.x > size.width - sazumi_strip -> ScrollBar.Side
+                            sazumi_start.y > size.height - sazumi_strip -> ScrollBar.Bottom
+                            else -> ScrollBar.None
+                        }
+                        sazumi_active = sazumi_picked
+                        var sazumi_many = false
+                        var sazumi_scroll = Offset.Zero
+                        var sazumi_moved = 0f
+                        var sazumi_moving = false
+                        var sazumi_end = sazumi_down.uptimeMillis
+                        while (true) {
+                            val sazumi_event = awaitPointerEvent()
+                            val sazumi_fingers = sazumi_event.changes.filter { it.pressed && it.previousPressed }
+                            sazumi_event.changes.forEach { sazumi_end = max(sazumi_end, it.uptimeMillis) }
+                            if (sazumi_event.changes.count { it.pressed } > 1) sazumi_many = true
+                            if (sazumi_fingers.isNotEmpty()) {
+                                var sazumi_step = Offset.Zero
+                                sazumi_fingers.forEach { sazumi_step += it.positionChange() }
+                                sazumi_step /= sazumi_fingers.size.toFloat()
+                                sazumi_moved += sazumi_step.getDistance()
+                                if (sazumi_many || sazumi_picked != ScrollBar.None) {
+                                    sazumi_scroll += when (sazumi_picked) {
+                                        ScrollBar.Side -> Offset(0f, sazumi_step.y)
+                                        ScrollBar.Bottom -> Offset(sazumi_step.x, 0f)
+                                        ScrollBar.None -> sazumi_step
+                                    }
+                                    sazumi_shift = sazumi_scroll.x + sazumi_scroll.y
+                                } else {
+                                    if (sazumi_moved > sazumi_slop || sazumi_end - sazumi_down.uptimeMillis > 250) {
+                                        sazumi_moving = true
+                                    }
+                                    if (sazumi_moving && sazumi_step != Offset.Zero) {
+                                        val sazumi_finger = sazumi_fingers.first()
+                                        sazumi_service.moveCursor(
+                                            sazumi_step.x,
+                                            sazumi_step.y,
+                                            sazumi_finger.uptimeMillis - sazumi_finger.previousUptimeMillis
+                                        )
+                                    }
                                 }
                             }
+                            sazumi_event.changes.forEach { it.consume() }
+                            if (sazumi_event.changes.none { it.pressed }) break
                         }
-                        sazumi_event.changes.forEach { it.consume() }
-                        if (sazumi_event.changes.none { it.pressed }) break
-                    }
-                    sazumi_service.endMove()
-                    if (sazumi_scrolling) {
-                        if (sazumi_scroll.getDistance() > sazumi_slop * 2) {
-                            sazumi_service.scrollBy(sazumi_scroll.x, sazumi_scroll.y)
+                        sazumi_service.endMove()
+                        sazumi_active = ScrollBar.None
+                        sazumi_shift = 0f
+                        val sazumi_quick = sazumi_end - sazumi_down.uptimeMillis <= 250
+                        if (sazumi_many || sazumi_picked != ScrollBar.None) {
+                            if (sazumi_scroll.getDistance() > sazumi_slop * 2) {
+                                sazumi_service.scrollBy(sazumi_scroll.x, sazumi_scroll.y)
+                            } else if (!sazumi_many && sazumi_quick) {
+                                sazumi_service.scrollScreen(
+                                    if (sazumi_picked == ScrollBar.Side) {
+                                        if (sazumi_start.y < size.height / 2f) Direction.Up else Direction.Down
+                                    } else {
+                                        if (sazumi_start.x < (size.width - sazumi_strip) / 2f) Direction.Left else Direction.Right
+                                    }
+                                )
+                            }
+                        } else if (!sazumi_moving && sazumi_quick) {
+                            sazumi_service.tapPad()
                         }
-                    } else if (!sazumi_moving && sazumi_end - sazumi_down.uptimeMillis <= 250) {
-                        sazumi_service.tapPad()
                     }
                 }
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f).fillMaxHeight()
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .background(sazumi_panel, RoundedCornerShape(sazumi_radius))
+                        .semantics { contentDescription = "Touchpad" }
+                ) {
+                    Text(
+                        text = sazumi_service.sazumi_state.sazumi_hint,
+                        style = bodyStyle(16, FontWeight.Normal, 1.35f),
+                        color = sazumi_muted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                }
+                ScrollStrip(
+                    false, sazumi_active == ScrollBar.Bottom, { sazumi_shift },
+                    Modifier.fillMaxWidth().height(sazumi_bar)
+                )
             }
+            ScrollStrip(
+                true, sazumi_active == ScrollBar.Side, { sazumi_shift },
+                Modifier.width(sazumi_bar).fillMaxHeight()
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScrollStrip(sazumi_tall: Boolean, sazumi_on: Boolean, sazumi_shift: () -> Float, sazumi_modifier: Modifier) {
+    val sazumi_fill = animateColorAsState(if (sazumi_on) sazumi_coral else sazumi_track, tween(140), label = "strip")
+    val sazumi_color = if (sazumi_on) sazumi_ink else sazumi_cream
+    Box(
+        sazumi_modifier
+            .background(sazumi_fill.value, RoundedCornerShape(20.dp))
+            .semantics { contentDescription = if (sazumi_tall) "Scroll up or down" else "Scroll left or right" }
+            .padding(if (sazumi_tall) PaddingValues(vertical = 8.dp) else PaddingValues(horizontal = 8.dp))
     ) {
-        Text(
-            text = sazumi_service.sazumi_state.sazumi_hint,
-            style = bodyStyle(16, FontWeight.Normal, 1.35f),
-            color = sazumi_muted,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .padding(horizontal = 24.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite }
-        )
+        Box(Modifier.align(if (sazumi_tall) Alignment.TopCenter else Alignment.CenterStart)) {
+            IconView(if (sazumi_tall) NektaIcons.sazumi_up else NektaIcons.sazumi_back, sazumi_color, 20.dp)
+        }
         Box(
             Modifier
-                .align(Alignment.CenterEnd)
-                .padding(top = 14.dp, end = 10.dp, bottom = 14.dp)
-                .width(6.dp)
-                .fillMaxHeight()
-                .background(sazumi_track, RoundedCornerShape(3.dp))
+                .align(Alignment.Center)
+                .graphicsLayer {
+                    val sazumi_limit = 14.dp.toPx()
+                    val sazumi_move = if (sazumi_on) (sazumi_shift() * 0.4f).coerceIn(-sazumi_limit, sazumi_limit) else 0f
+                    if (sazumi_tall) translationY = sazumi_move else translationX = sazumi_move
+                }
+                .size(if (sazumi_tall) 5.dp else 32.dp, if (sazumi_tall) 32.dp else 5.dp)
+                .background(sazumi_color, RoundedCornerShape(3.dp))
         )
+        Box(Modifier.align(if (sazumi_tall) Alignment.BottomCenter else Alignment.CenterEnd)) {
+            IconView(if (sazumi_tall) NektaIcons.sazumi_down else NektaIcons.sazumi_next, sazumi_color, 20.dp)
+        }
     }
 }
 

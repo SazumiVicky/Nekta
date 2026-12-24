@@ -27,7 +27,7 @@ import com.sazumi.nekta.voice.Command
 
 enum class PanelMode { Pad, Voice, Keys, Small }
 
-const val sazumi_pad_hint = "Slide here to move the paw"
+const val sazumi_pad_hint = "Slide here to move the cursor"
 
 class PanelState {
     var sazumi_mode by mutableStateOf(PanelMode.Pad)

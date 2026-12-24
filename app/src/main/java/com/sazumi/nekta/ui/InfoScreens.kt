@@ -1,8 +1,12 @@
 package com.sazumi.nekta.ui
 
+import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Process
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +37,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,9 +45,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.sazumi.nekta.BuildConfig
+import com.sazumi.nekta.data.GuideStep
 import com.sazumi.nekta.data.NektaSettings
 import com.sazumi.nekta.data.NektaStore
 import com.sazumi.nekta.data.PadSide
+import com.sazumi.nekta.data.guideStep
 import kotlin.math.min
 
 private fun Context.open(sazumi_intent: Intent): Boolean = try {
@@ -125,7 +133,7 @@ fun AboutScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
         }
         SectionTitle("Your privacy")
         Card(8.dp) {
-            InfoRow(NektaIcons.sazumi_cursor, "Accessibility permission", "Lets Nekta move the paw and tap.")
+            InfoRow(NektaIcons.sazumi_cursor, "Accessibility permission", "Lets Nekta move the cursor and tap.")
             InfoRow(NektaIcons.sazumi_lock, "Nothing is saved", "Not your screen, not your words.")
             InfoRow(
                 NektaIcons.sazumi_mic,
@@ -222,41 +230,120 @@ fun SettingsScreen(sazumi_settings: NektaSettings, sazumi_on_back: () -> Unit) {
     }
 }
 
-private enum class GuideStep { Agree, Blocked, Retry }
+private fun Context.restrictedMode(): Int? {
+    if (Build.VERSION.SDK_INT < 33) return AppOpsManager.MODE_ALLOWED
+    return try {
+        getSystemService(AppOpsManager::class.java)
+            .checkOpNoThrow("android:access_restricted_settings", Process.myUid(), packageName)
+    } catch (sazumi_error: RuntimeException) {
+        null
+    }
+}
+
+private fun Context.fromFile(): Boolean {
+    if (Build.VERSION.SDK_INT < 33) return false
+    return try {
+        packageManager.getInstallSourceInfo(packageName).packageSource in listOf(
+            PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE,
+            PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE
+        )
+    } catch (sazumi_error: PackageManager.NameNotFoundException) {
+        true
+    }
+}
 
 @Composable
-private fun RestrictedCard() {
+private fun PermissionCard() {
     Card(8.dp) {
-        Step(1, "Try to turn on Nekta once. Close the message \"App was denied access\" (Aplikasi tidak diberi akses).")
-        Step(2, "Open App info (Info aplikasi) for Nekta.")
-        Step(3, "Press the three dots in the top corner. Choose \"Allow restricted settings\" (Izinkan setelan terbatas) and confirm with your PIN.")
-        Step(4, "Come back here and turn on Nekta again.")
-        Step(5, "No three dots? Repeat step 1 first. They appear only after Android denies access.")
+        InfoRow(
+            NektaIcons.sazumi_cursor,
+            "Nekta needs the Accessibility permission",
+            "It is used to move the cursor, press for you and find buttons on the screen when you give a voice command."
+        )
+        InfoRow(NektaIcons.sazumi_lock, "Nothing is saved or sent", "Nekta has no internet access.")
+    }
+}
+
+@Composable
+private fun GuideRow(sazumi_row: GuideStep, sazumi_now: GuideStep, sazumi_title: String, sazumi_note: String) {
+    val sazumi_done = sazumi_row < sazumi_now
+    val sazumi_active = sazumi_row == sazumi_now
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                stateDescription = if (sazumi_done) "Done" else if (sazumi_active) "Current step" else "Later"
+            }
+            .padding(horizontal = 18.dp, vertical = 11.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(32.dp)
+                .background(
+                    if (sazumi_done) sazumi_sky else if (sazumi_active) sazumi_coral else sazumi_track,
+                    RoundedCornerShape(16.dp)
+                )
+        ) {
+            if (sazumi_done) {
+                IconView(NektaIcons.sazumi_check, sazumi_ink, 20.dp)
+            } else {
+                Text(
+                    "${sazumi_row.ordinal + 1}",
+                    style = bodyStyle(16, FontWeight.SemiBold),
+                    color = if (sazumi_active) sazumi_ink else sazumi_cream
+                )
+            }
+        }
+        Column(
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier
+                .weight(1f)
+                .padding(top = 4.dp)
+        ) {
+            Text(
+                sazumi_title,
+                style = bodyStyle(17, FontWeight.SemiBold),
+                color = if (sazumi_active) sazumi_cream else sazumi_muted
+            )
+            if (sazumi_active) Text(sazumi_note, style = bodyStyle(15), color = sazumi_muted)
+        }
     }
 }
 
 @Composable
 fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
     val sazumi_context = LocalContext.current
-    val sazumi_restricted = Build.VERSION.SDK_INT >= 33
+    val sazumi_can_block = Build.VERSION.SDK_INT >= 33
     var sazumi_failed by remember { mutableStateOf(false) }
-    var sazumi_step by rememberSaveable { mutableStateOf(GuideStep.Agree) }
-    var sazumi_next by rememberSaveable { mutableStateOf(GuideStep.Agree) }
+    var sazumi_tried by rememberSaveable { mutableStateOf(false) }
+    var sazumi_opened by rememberSaveable { mutableStateOf(false) }
+    var sazumi_step by rememberSaveable {
+        mutableStateOf(guideStep(sazumi_context.restrictedMode(), sazumi_context.fromFile(), false, false))
+    }
+    var sazumi_blocked by rememberSaveable { mutableStateOf(sazumi_step != GuideStep.Enable) }
 
     fun openSettings() {
         sazumi_failed = !sazumi_context.open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        if (sazumi_restricted && !sazumi_failed) sazumi_next = GuideStep.Blocked
+        if (!sazumi_failed) sazumi_tried = true
     }
 
     fun openInfo() {
         sazumi_failed = !sazumi_context.open(
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${sazumi_context.packageName}".toUri())
         )
-        if (!sazumi_failed) sazumi_next = GuideStep.Retry
+        if (!sazumi_failed) sazumi_opened = true
+    }
+
+    fun openApps() {
+        sazumi_failed = !sazumi_context.open(Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS))
+        if (!sazumi_failed) sazumi_opened = true
     }
 
     LifecycleResumeEffect(Unit) {
-        sazumi_step = sazumi_next
+        sazumi_step = guideStep(sazumi_context.restrictedMode(), sazumi_context.fromFile(), sazumi_tried, sazumi_opened)
+        if (sazumi_step != GuideStep.Enable) sazumi_blocked = true
         onPauseOrDispose { }
     }
     ScreenFrame(
@@ -265,62 +352,80 @@ fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
         sazumi_gap = 16.dp,
         sazumi_button = {
             FilledButton(
-                when (sazumi_step) {
-                    GuideStep.Agree -> "I agree, open settings"
-                    GuideStep.Blocked -> "Open App info"
-                    GuideStep.Retry -> "Open settings again"
+                when {
+                    sazumi_step == GuideStep.Allow -> "Open App info"
+                    sazumi_tried -> "Open Accessibility"
+                    else -> "I agree, open Accessibility"
                 },
                 Modifier.fillMaxWidth()
             ) {
-                if (sazumi_step == GuideStep.Blocked) openInfo() else openSettings()
+                if (sazumi_step == GuideStep.Allow) openInfo() else openSettings()
             }
         }
     ) {
         BackHeader("Turn on Nekta", sazumi_on_back)
         if (sazumi_failed) {
             Text(
-                "Settings did not open. Open your phone's Settings and look for Accessibility.",
+                "Settings did not open. Open your phone's Settings and look for it there.",
                 style = bodyStyle(15, FontWeight.Medium),
                 color = sazumi_coral
             )
         }
-        if (sazumi_step != GuideStep.Agree) {
+        if (!sazumi_tried) PermissionCard()
+        if (sazumi_blocked) {
             Text(
-                if (sazumi_step == GuideStep.Blocked) "Nekta is still off. Did Android deny access?"
-                else "Now turn on Nekta in Accessibility again.",
-                style = bodyStyle(16, FontWeight.SemiBold),
-                color = sazumi_coral,
+                when {
+                    sazumi_step == GuideStep.Try -> "Android asks for one extra step on this phone."
+                    sazumi_step == GuideStep.Enable -> "One step left. Turn on Nekta."
+                    sazumi_opened -> "Not allowed yet. Try step 2 again."
+                    else -> "Now allow Nekta in App info."
+                },
+                style = bodyStyle(17, FontWeight.SemiBold),
                 modifier = Modifier
                     .padding(horizontal = 4.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite }
             )
-            RestrictedCard()
-            FilledButton(
-                if (sazumi_step == GuideStep.Blocked) "Open settings again" else "Open App info",
-                Modifier.fillMaxWidth(),
-                sazumi_fill = sazumi_panel,
-                sazumi_color = sazumi_cream
-            ) {
-                if (sazumi_step == GuideStep.Blocked) openSettings() else openInfo()
+            Card(8.dp) {
+                GuideRow(
+                    GuideStep.Try, sazumi_step, "Try to turn on Nekta",
+                    "Open Accessibility, choose Nekta and turn it on. Android says \"App was denied access\" (Aplikasi tidak diberi akses). Close the message and come back here."
+                )
+                GuideRow(
+                    GuideStep.Allow, sazumi_step, "Allow restricted settings",
+                    "In App info (Info aplikasi), press the three dots in the top corner or scroll to the bottom. Choose \"Allow restricted settings\" (Izinkan setelan terbatas), confirm with your PIN and come back here."
+                )
+                GuideRow(
+                    GuideStep.Enable, sazumi_step, "Turn on Nekta in Accessibility",
+                    "Open Accessibility again, choose Nekta and turn it on. Nekta starts by itself."
+                )
+            }
+        } else {
+            SectionTitle("In settings")
+            Card(8.dp) {
+                Step(1, "Open Installed apps or Downloaded apps, then choose Nekta.")
+                Step(2, "Turn it on and allow it. Come back here and Nekta starts by itself.")
             }
         }
-        Card(8.dp) {
-            InfoRow(
-                NektaIcons.sazumi_cursor,
-                "Nekta needs the Accessibility permission",
-                "It is used to move the paw cursor, press for you and find buttons on the screen when you give a voice command."
+        if (sazumi_step == GuideStep.Allow) {
+            Text(
+                "Option not there? Open the app list and choose Nekta. If it is still missing, try to turn on Nekta once more.",
+                style = bodyStyle(15),
+                color = sazumi_muted,
+                modifier = Modifier.padding(horizontal = 4.dp)
             )
-            InfoRow(NektaIcons.sazumi_lock, "Nothing is saved or sent", "Nekta has no internet access.")
+            OtherButton("Open app list") { openApps() }
+            OtherButton("Open Accessibility") { openSettings() }
         }
-        SectionTitle("In settings")
-        Card(8.dp) {
-            Step(1, "Open Installed apps or Downloaded apps, then choose Nekta.")
-            Step(2, "Turn it on and allow it. Come back here and Nekta starts by itself.")
+        if (sazumi_can_block && sazumi_step == GuideStep.Enable && sazumi_tried) {
+            Text(
+                "Did Android deny access? Allow restricted settings (Izinkan setelan terbatas) in App info first.",
+                style = bodyStyle(15),
+                color = sazumi_muted,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            OtherButton("Open App info") { openInfo() }
         }
-        if (sazumi_restricted && sazumi_step == GuideStep.Agree) {
-            SectionTitle("If Android denies access")
-            RestrictedCard()
-        }
+        if (sazumi_tried) PermissionCard()
         SectionTitle("If a button is in the broken part")
         Card(8.dp) {
             InfoRow(NektaIcons.sazumi_recent, "Turn the phone", "The button moves to another part of the screen.")
@@ -328,6 +433,16 @@ fun GuideScreen(sazumi_button_on_top: Boolean, sazumi_on_back: () -> Unit) {
         }
     }
 }
+
+@Composable
+private fun OtherButton(sazumi_label: String, sazumi_on_click: () -> Unit) = FilledButton(
+    sazumi_label,
+    Modifier.fillMaxWidth(),
+    sazumi_fill = sazumi_panel,
+    sazumi_color = sazumi_cream,
+    sazumi_height = 56.dp,
+    sazumi_on_click = sazumi_on_click
+)
 
 @Composable
 private fun Step(sazumi_number: Int, sazumi_text: String) {
