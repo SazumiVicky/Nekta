@@ -24,7 +24,7 @@ import com.sazumi.nekta.data.Area
 import com.sazumi.nekta.data.NektaSettings
 import com.sazumi.nekta.data.Placement
 
-enum class PanelMode { Pad, Voice, Bar, Keys, Small, Hidden }
+enum class PanelMode { Pad, Voice, Bar, Keys, Hidden }
 
 const val sazumi_pad_hint = "Slide here to move the cursor"
 

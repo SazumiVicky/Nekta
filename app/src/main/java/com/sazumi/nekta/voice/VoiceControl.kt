@@ -64,6 +64,7 @@ class VoiceControl(private val sazumi_service: NektaService, private val sazumi_
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${sazumi_service.packageName}".toUri())
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
+            sazumi_service.hideAll()
         } else {
             VoiceActivity.open(sazumi_service)
         }

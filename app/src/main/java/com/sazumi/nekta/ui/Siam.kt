@@ -47,9 +47,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.random.Random
 
-const val sazumi_paw_data =
-    "M-44 70C-40 40 -42 20 -45 8C-52 -34 -36 -52 -20 -44C-14 -60 14 -60 20 -44C36 -52 52 -34 45 8C42 20 40 40 44 70Z"
-
 private val sazumi_fur = Color(0xFFFFF8EC)
 private val sazumi_brown = Color(0xFF5A3F38)
 private val sazumi_sand = Color(0xFFEBD3B4)
@@ -78,7 +75,6 @@ private val sazumi_about_back = svgPath("M176 340C166 410 104 452 88 560H424C408
 private val sazumi_about_chest = svgPath("M256 430C316 430 340 500 340 580H172C172 500 196 430 256 430Z")
 private val sazumi_collar = svgPath("M170 388Q256 462 342 388")
 private val sazumi_bell_line = svgPath("M240 436H272M256 438V450")
-private val sazumi_paw_path = svgPath(sazumi_paw_data)
 
 private val sazumi_fur_stroke = Stroke(28f, join = StrokeJoin.Round)
 private val sazumi_nose_stroke = Stroke(8f, join = StrokeJoin.Round)
@@ -357,23 +353,6 @@ fun VoiceCat(sazumi_level: () -> Float, sazumi_modifier: Modifier = Modifier) {
                 sazumi_level = sazumi_smooth.value.coerceIn(0f, 1f),
                 sazumi_talking = true
             )
-        }
-    }
-}
-
-@Composable
-fun PawIcon(sazumi_modifier: Modifier = Modifier) {
-    Canvas(sazumi_modifier.size(28.dp, 36.dp)) {
-        withTransform({
-            scale(size.width / 108f, size.width / 108f, Offset.Zero)
-            translate(54f, 62f)
-        }) {
-            drawPath(sazumi_paw_path, sazumi_brown)
-            drawPath(sazumi_paw_path, sazumi_cream, style = Stroke(7f, join = StrokeJoin.Round))
-            oval(sazumi_pink, 0f, 4f, 21f, 17f)
-            drawCircle(sazumi_pink, 9.5f, Offset(-26f, -21f))
-            drawCircle(sazumi_pink, 10f, Offset(0f, -32f))
-            drawCircle(sazumi_pink, 9.5f, Offset(26f, -21f))
         }
     }
 }

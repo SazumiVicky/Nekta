@@ -59,7 +59,6 @@ import com.sazumi.nekta.ui.FilledButton
 import com.sazumi.nekta.ui.IconView
 import com.sazumi.nekta.ui.LineIcon
 import com.sazumi.nekta.ui.NektaIcons
-import com.sazumi.nekta.ui.PawIcon
 import com.sazumi.nekta.ui.VoiceCat
 import com.sazumi.nekta.ui.bodyStyle
 import com.sazumi.nekta.ui.pressable
@@ -106,7 +105,6 @@ fun PanelContent(sazumi_service: NektaService) {
             PanelMode.Voice -> VoicePanel(sazumi_service, sazumi_place)
             PanelMode.Bar -> BarPanel(sazumi_service, sazumi_place)
             PanelMode.Keys -> KeysPanel(sazumi_service)
-            PanelMode.Small -> SmallPanel(sazumi_service)
             PanelMode.Hidden -> Unit
         }
     }
@@ -641,24 +639,5 @@ private fun KeysPanel(sazumi_service: NektaService) {
             .padding(10.dp)
     ) {
         NavButtons(sazumi_service, Modifier.size(52.dp))
-    }
-}
-
-@Composable
-private fun SmallPanel(sazumi_service: NektaService) {
-    val sazumi_shape = RoundedCornerShape(28.dp)
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .fillMaxSize()
-            .pressable(
-                sazumi_shape,
-                "Show Nekta",
-                "Stop Nekta",
-                { sazumi_service.stopNekta() }
-            ) { sazumi_service.openMain() }
-            .background(sazumi_ink, sazumi_shape)
-    ) {
-        PawIcon()
     }
 }

@@ -12,8 +12,10 @@ import com.sazumi.nekta.service.NektaService
 class VoiceActivity : ComponentActivity() {
     private var sazumi_asked = false
     private var sazumi_started = false
+    private var sazumi_waiting = false
 
     private val sazumi_request = registerForActivityResult(ActivityResultContracts.RequestPermission()) { sazumi_granted ->
+        showPanel()
         if (!sazumi_granted) {
             val sazumi_blocked = !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
             NektaService.sazumi_current.value?.sazumi_voice?.denied(sazumi_blocked)
@@ -40,9 +42,22 @@ class VoiceActivity : ComponentActivity() {
             }
             !sazumi_asked -> {
                 sazumi_asked = true
+                sazumi_waiting = true
+                NektaService.sazumi_current.value?.hideAll()
                 sazumi_request.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
+    }
+
+    private fun showPanel() {
+        if (!sazumi_waiting) return
+        sazumi_waiting = false
+        NektaService.sazumi_current.value?.openVoice()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        showPanel()
     }
 
     override fun onStop() {

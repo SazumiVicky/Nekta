@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sazumi.nekta.data.NektaStore
 import com.sazumi.nekta.data.PadSide
@@ -78,6 +79,10 @@ fun NektaApp() {
             NektaStore.update { it.copy(sazumi_active = true) }
             sazumi_page = Page.Home
         }
+    }
+    LifecycleResumeEffect(sazumi_service) {
+        sazumi_service?.showAgain()
+        onPauseOrDispose { }
     }
     BackHandler(sazumi_page != Page.Home) { sazumi_page = Page.Home }
     Box(

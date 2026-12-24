@@ -15,7 +15,7 @@ Android 7.0 or newer.
 3. Press **Use this map**, then **Start Nekta**.
 4. Follow the guide to turn on the Accessibility permission.
 
-Android 13 and newer can block this permission for apps from outside the Play Store with the message "App was denied access" or "Restricted setting". Nekta shows which step is next: try to turn it on once so Android shows the message, open **Settings > Apps > App management > Nekta** yourself, press the three dots (or scroll to the bottom), choose **Allow restricted settings** and turn on Nekta again. The option appears only after the first try. Some phones hide it when another app or the app icon opens the page.
+Android 13 and newer can block this permission for apps from outside the Play Store with the message "App was denied access" or "Restricted setting". Nekta shows which step is next: try to turn it on once so Android shows the message, press the button to open Nekta in **App management**, press the three dots (or scroll to the bottom), choose **Allow restricted settings** and turn on Nekta again. The option appears only after the first try. If it is missing, go back to the app list and choose Nekta there.
 
 If a button sits in the broken part, turn the phone or connect a mouse with an OTG cable.
 
@@ -32,7 +32,7 @@ If a button sits in the broken part, turn the phone or connect a mouse with an O
 | Two fingers | Scroll in any direction |
 | Push the cursor against the panel | Move the panel to another working part |
 | Down arrow | Hide the panel. Press and hold it to stop Nekta |
-| Android's accessibility button | Show or hide the panel |
+| Android's accessibility button | Show or hide the panel. Opening Nekta also shows it again |
 
 ## Voice commands
 

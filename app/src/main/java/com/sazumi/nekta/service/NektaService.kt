@@ -115,9 +115,7 @@ class NektaService : AccessibilityService() {
         sazumi_current.value = this
         if (Build.VERSION.SDK_INT >= 26) {
             sazumi_button?.close()
-            sazumi_button = SystemButton(this, ::togglePanel) {
-                if (sazumi_state.sazumi_mode == PanelMode.Small) change(PanelMode.Hidden)
-            }
+            sazumi_button = SystemButton(this, ::togglePanel)
         }
         sazumi_watch?.cancel()
         sazumi_watch = sazumi_scope.launch {
@@ -316,7 +314,7 @@ class NektaService : AccessibilityService() {
         if (sazumi_closing) return
         sazumi_change?.cancel()
         sazumi_change = sazumi_scope.launch {
-            if (sazumi_state.sazumi_open) {
+            if (sazumi_state.sazumi_open && sazumi_state.sazumi_mode != PanelMode.Hidden) {
                 sazumi_state.sazumi_open = false
                 delay(if (motionOn()) 120 else 0)
             }
@@ -364,8 +362,7 @@ class NektaService : AccessibilityService() {
             sazumi_wide = sazumi_fit * 60f + 16f
             sazumi_high = ceil(sazumi_count.toFloat() / sazumi_fit) * 60f + 16f
         }
-        val sazumi_left = (if (sazumi_mode == PanelMode.Small) sazumi_area.sazumi_right - sazumi_wide - 12f
-        else (sazumi_area.sazumi_left + sazumi_area.sazumi_right - sazumi_wide) / 2)
+        val sazumi_left = ((sazumi_area.sazumi_left + sazumi_area.sazumi_right - sazumi_wide) / 2)
             .coerceIn(0f, max(0f, sazumi_screen_width - sazumi_wide))
         val sazumi_top = (if (sazumi_place.sazumi_edge == PadSide.Top) sazumi_area.sazumi_top + max(12f, sazumi_safe.sazumi_top)
         else sazumi_area.sazumi_bottom - sazumi_high - max(12f, sazumi_safe.sazumi_bottom))
@@ -388,6 +385,12 @@ class NektaService : AccessibilityService() {
     fun openVoice() = change(PanelMode.Voice)
 
     fun openMain() = change(mainMode())
+
+    fun hideAll() = change(PanelMode.Hidden)
+
+    fun showAgain() {
+        if (sazumi_state.sazumi_mode == PanelMode.Hidden) openMain()
+    }
 
     private fun change(sazumi_mode: PanelMode) {
         val sazumi_place = sazumi_state.sazumi_placement ?: return
@@ -419,7 +422,7 @@ class NektaService : AccessibilityService() {
         val sazumi_mode = sazumi_state.sazumi_mode
         when {
             !sazumi_settings.sazumi_active -> NektaStore.update { it.copy(sazumi_active = true) }
-            sazumi_mode == PanelMode.Hidden || sazumi_mode == PanelMode.Small ||
+            sazumi_mode == PanelMode.Hidden ||
                 (sazumi_mode == PanelMode.Keys && mainMode() != PanelMode.Keys) -> openMain()
             else -> hidePanel()
         }
@@ -430,15 +433,7 @@ class NektaService : AccessibilityService() {
         val sazumi_tiny = sazumi_place.sazumi_area.sazumi_width < 300f && sazumi_place.sazumi_area.sazumi_height < 300f
         val sazumi_keys = sazumi_state.sazumi_mode != PanelMode.Keys && (sazumi_settings.sazumi_keys || sazumi_tiny)
         dropHold()
-        val sazumi_away = Build.VERSION.SDK_INT >= 26 && sazumi_button?.ready() == true
-        show(
-            when {
-                sazumi_keys -> PanelMode.Keys
-                sazumi_away -> PanelMode.Hidden
-                else -> PanelMode.Small
-            },
-            sazumi_place
-        )
+        show(if (sazumi_keys) PanelMode.Keys else PanelMode.Hidden, sazumi_place)
     }
 
     fun stopNekta() {
